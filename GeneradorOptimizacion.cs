@@ -14,6 +14,7 @@ namespace AnalizadorSintactico
         {
             var variablesMuertas = ObtenerVariablesMuertas(codigoFuente);
             var asignacionesPropias = ObtenerAsignacionesPropias(codigoFuente);
+            var inicializacionesMuertas = ObtenerInicializacionesMuertas(codigoFuente);
             var logsP = new List<string>();
             var logsTriplos = new List<string>();
             var logsCuadruplos = new List<string>();
@@ -22,12 +23,12 @@ namespace AnalizadorSintactico
             var logsInfija = new List<string>();
 
             return new ResultadoOptimizacion(
-                OptimizarCodigoP(codigoFuente, codigoP, variablesMuertas, asignacionesPropias, logsP),
-                OptimizarAsignaciones(triplos, variablesMuertas, asignacionesPropias, TipoNotacion.Triplos, logsTriplos),
-                OptimizarAsignaciones(cuadruplos, variablesMuertas, asignacionesPropias, TipoNotacion.Cuadruplos, logsCuadruplos),
-                OptimizarAsignaciones(prefija, variablesMuertas, asignacionesPropias, TipoNotacion.Prefija, logsPrefija),
-                OptimizarAsignaciones(postfija, variablesMuertas, asignacionesPropias, TipoNotacion.Postfija, logsPostfija),
-                OptimizarAsignaciones(infija, variablesMuertas, asignacionesPropias, TipoNotacion.Infija, logsInfija),
+                OptimizarCodigoP(codigoP, variablesMuertas, asignacionesPropias, inicializacionesMuertas, logsP),
+                OptimizarAsignaciones(triplos, variablesMuertas, asignacionesPropias, inicializacionesMuertas, TipoNotacion.Triplos, logsTriplos),
+                OptimizarAsignaciones(cuadruplos, variablesMuertas, asignacionesPropias, inicializacionesMuertas, TipoNotacion.Cuadruplos, logsCuadruplos),
+                OptimizarAsignaciones(prefija, variablesMuertas, asignacionesPropias, inicializacionesMuertas, TipoNotacion.Prefija, logsPrefija),
+                OptimizarAsignaciones(postfija, variablesMuertas, asignacionesPropias, inicializacionesMuertas, TipoNotacion.Postfija, logsPostfija),
+                OptimizarAsignaciones(infija, variablesMuertas, asignacionesPropias, inicializacionesMuertas, TipoNotacion.Infija, logsInfija),
                 FormatearLogs(logsP), FormatearLogs(logsTriplos), FormatearLogs(logsCuadruplos),
                 FormatearLogs(logsPrefija), FormatearLogs(logsPostfija), FormatearLogs(logsInfija));
         }
@@ -196,6 +197,63 @@ namespace AnalizadorSintactico
             return destinos;
         }
 
+        private static Dictionary<string, string> ObtenerInicializacionesMuertas(string fuente)
+        {
+            var inicializaciones = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string[] lineas = (fuente ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+
+            for (int indice = 0; indice < lineas.Length; indice++)
+            {
+                string linea = lineas[indice].Trim();
+                var asignacion = Regex.Match(linea,
+                    @"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?|'[^']*')\s*;?$");
+                if (!asignacion.Success)
+                    continue;
+
+                string variable = asignacion.Groups[1].Value;
+                if (EsSobrescritaAntesDeLeer(lineas, indice + 1, variable))
+                    inicializaciones[variable] = asignacion.Groups[2].Value;
+            }
+
+            return inicializaciones;
+        }
+
+        private static bool EsSobrescritaAntesDeLeer(string[] lineas, int inicio, string variable)
+        {
+            string patronVariable = @"\b" + Regex.Escape(variable) + @"\b";
+
+            for (int indice = inicio; indice < lineas.Length; indice++)
+            {
+                string linea = Regex.Replace(lineas[indice], "'[^']*'", string.Empty).Trim();
+                if (linea.Length == 0 || Regex.IsMatch(linea, @"^VAR\b", RegexOptions.IgnoreCase))
+                    continue;
+
+                if (Regex.IsMatch(linea, @"^REPETIR\b", RegexOptions.IgnoreCase))
+                    continue;
+
+                if (Regex.IsMatch(linea, @"^(SI|MIENTRAS)\b", RegexOptions.IgnoreCase) ||
+                    Regex.IsMatch(linea, @"^(HASTA|FIN)\b", RegexOptions.IgnoreCase))
+                    return false;
+
+                var leer = Regex.Match(linea, @"^LEER\s+([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.IgnoreCase);
+                if (leer.Success && string.Equals(leer.Groups[1].Value, variable, StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                var siguienteAsignacion = Regex.Match(linea,
+                    @"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*;?$");
+                if (siguienteAsignacion.Success &&
+                    string.Equals(siguienteAsignacion.Groups[1].Value, variable, StringComparison.OrdinalIgnoreCase))
+                {
+                    return !Regex.IsMatch(siguienteAsignacion.Groups[2].Value, patronVariable, RegexOptions.IgnoreCase);
+                }
+
+                if (Regex.IsMatch(linea, patronVariable, RegexOptions.IgnoreCase))
+                    return false;
+            }
+
+            return false;
+        }
+
         private static bool EsPalabraReservada(string palabra)
         {
             switch (palabra.ToUpperInvariant())
@@ -221,11 +279,12 @@ namespace AnalizadorSintactico
             return resultado;
         }
 
-        private static string OptimizarCodigoP(string fuente, string codigo, HashSet<string> variablesMuertas,
-            HashSet<string> asignacionesPropias, List<string> logs)
+        private static string OptimizarCodigoP(string codigo, HashSet<string> variablesMuertas,
+            HashSet<string> asignacionesPropias, Dictionary<string, string> inicializacionesMuertas, List<string> logs)
         {
             var lineas = (codigo ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
             var salida = new List<string>();
+            var inicializacionesEliminadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < lineas.Count; i++)
             {
                 var carga = Regex.Match(lineas[i].Trim(), @"^lda\s+([A-Za-z_][A-Za-z0-9_]*)$", RegexOptions.IgnoreCase);
@@ -234,19 +293,27 @@ namespace AnalizadorSintactico
                     asignacionesPropias.Contains(carga.Groups[1].Value) &&
                     Regex.IsMatch(lineas[i + 1].Trim(), "^lod\\s+" + Regex.Escape(carga.Groups[1].Value) + "$", RegexOptions.IgnoreCase) &&
                     Regex.IsMatch(lineas[i + 2].Trim(), @"^sto$", RegexOptions.IgnoreCase);
+                string valorInicial;
+                bool inicializacionMuerta = carga.Success && i + 2 < lineas.Count &&
+                    inicializacionesMuertas.TryGetValue(carga.Groups[1].Value, out valorInicial) &&
+                    !inicializacionesEliminadas.Contains(carga.Groups[1].Value) &&
+                    Regex.IsMatch(lineas[i + 1].Trim(), "^ldc\\s+" + Regex.Escape(valorInicial) + "$", RegexOptions.IgnoreCase) &&
+                    Regex.IsMatch(lineas[i + 2].Trim(), @"^sto$", RegexOptions.IgnoreCase);
 
-                if (variableMuerta || asignacionPropia)
+                if (variableMuerta || asignacionPropia || inicializacionMuerta)
                 {
-                    int fin = i + 1;
-                    while (fin < lineas.Count && !Regex.IsMatch(lineas[fin].Trim(), @"^sto$", RegexOptions.IgnoreCase))
-                        fin++;
+                    int fin = EncontrarFinAlmacenamientoPuro(lineas, i);
 
-                    if (fin < lineas.Count)
+                    if (fin >= 0)
                     {
                         string fragmento = string.Join(" ", lineas.Skip(i).Take(fin - i + 1).Select(linea => linea.Trim()).ToArray());
-                        string categoria = variableMuerta ? "Global: eliminación de código muerto" : "Local: eliminación de autoasignación";
+                        string categoria = variableMuerta ? "Global: eliminación de código muerto" :
+                            asignacionPropia ? "Local: eliminación de autoasignación" :
+                            "Local: eliminación de inicialización sobrescrita antes de leer";
                         logs.Add(string.Format("Línea Código P {0}: «{1}» -> {2} ({3}).",
                             i + 1, fragmento, categoria, carga.Groups[1].Value));
+                        if (inicializacionMuerta)
+                            inicializacionesEliminadas.Add(carga.Groups[1].Value);
                         i = fin;
                         continue;
                     }
@@ -255,16 +322,34 @@ namespace AnalizadorSintactico
                 salida.Add(lineas[i]);
             }
 
-            OptimizarBucles(fuente, salida, logs);
             return OptimizarMirilla(salida);
         }
 
+        private static int EncontrarFinAlmacenamientoPuro(IList<string> lineas, int inicio)
+        {
+            int indice = inicio + 1;
+            while (indice < lineas.Count && EsInstruccionPura(lineas[indice].Trim()))
+                indice++;
+
+            return indice < lineas.Count && Regex.IsMatch(lineas[indice].Trim(), @"^sto$", RegexOptions.IgnoreCase)
+                ? indice
+                : -1;
+        }
+
+        private static bool EsInstruccionPura(string instruccion)
+        {
+            return Regex.IsMatch(instruccion, @"^(lod|ldc)\s+.+$", RegexOptions.IgnoreCase) ||
+                Regex.IsMatch(instruccion, @"^(adi|sbi|mli|dvi|gri|geq|les|leq|neq|eql|and|orr|not)$", RegexOptions.IgnoreCase);
+        }
+
         private static string OptimizarAsignaciones(string texto, HashSet<string> variablesMuertas,
-            HashSet<string> asignacionesPropias, TipoNotacion tipo, List<string> logs)
+            HashSet<string> asignacionesPropias, Dictionary<string, string> inicializacionesMuertas,
+            TipoNotacion tipo, List<string> logs)
         {
             var variablesARevisar = new HashSet<string>(variablesMuertas, StringComparer.OrdinalIgnoreCase);
             variablesARevisar.UnionWith(asignacionesPropias);
             var resultado = new List<string>();
+            var inicializacionesEliminadas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string[] lineas = (texto ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             for (int indice = 0; indice < lineas.Length; indice++)
             {
@@ -272,6 +357,7 @@ namespace AnalizadorSintactico
                 bool eliminar = false;
                 string variableEliminada = null;
                 bool variableMuerta = false;
+                bool inicializacionMuerta = false;
                 foreach (string variable in variablesARevisar)
                 {
                     string id = Regex.Escape(variable);
@@ -303,10 +389,28 @@ namespace AnalizadorSintactico
                 }
 
                 if (!eliminar)
+                {
+                    foreach (var inicializacion in inicializacionesMuertas)
+                    {
+                        if (inicializacionesEliminadas.Contains(inicializacion.Key) ||
+                            !CoincideInicializacion(linea.Trim(), inicializacion.Key, inicializacion.Value, tipo))
+                            continue;
+
+                        eliminar = true;
+                        inicializacionMuerta = true;
+                        variableEliminada = inicializacion.Key;
+                        inicializacionesEliminadas.Add(inicializacion.Key);
+                        break;
+                    }
+                }
+
+                if (!eliminar)
                     resultado.Add(linea);
                 else
                 {
-                    string categoria = variableMuerta ? "Global: eliminación de código muerto" : "Local: eliminación de autoasignación";
+                    string categoria = variableMuerta ? "Global: eliminación de código muerto" :
+                        inicializacionMuerta ? "Local: eliminación de inicialización sobrescrita antes de leer" :
+                        "Local: eliminación de autoasignación";
                     logs.Add(string.Format("Línea {0} ({1}): «{2}» -> {3} ({4}).",
                         tipo, indice + 1, linea.Trim(), categoria, variableEliminada));
                 }
@@ -315,77 +419,29 @@ namespace AnalizadorSintactico
             return OptimizarMirilla(resultado);
         }
 
-        private static string OptimizarMirilla(IEnumerable<string> lineas)
+        private static bool CoincideInicializacion(string linea, string variable, string valor, TipoNotacion tipo)
         {
-            var compactas = new List<string>();
-            bool lineaAnteriorVacia = false;
-            foreach (string linea in lineas)
+            string id = Regex.Escape(variable);
+            string literal = Regex.Escape(valor);
+            switch (tipo)
             {
-                bool vacia = string.IsNullOrWhiteSpace(linea);
-                if (vacia && lineaAnteriorVacia)
-                    continue;
-                compactas.Add(linea);
-                lineaAnteriorVacia = vacia;
+                case TipoNotacion.Triplos:
+                case TipoNotacion.Cuadruplos:
+                case TipoNotacion.Infija:
+                    return Regex.IsMatch(linea, "^" + id + "\\s*=\\s*" + literal + "\\s*$");
+                case TipoNotacion.Prefija:
+                    return Regex.IsMatch(linea, "^=\\s+" + id + "\\s+" + literal + "\\s*$");
+                case TipoNotacion.Postfija:
+                    return Regex.IsMatch(linea, "^" + id + "\\s+" + literal + "\\s*=$");
+                default:
+                    return false;
             }
-            return string.Join(Environment.NewLine, compactas).Trim();
         }
 
-        private static void OptimizarBucles(string fuente, List<string> codigoP, List<string> logs)
+        private static string OptimizarMirilla(IEnumerable<string> lineas)
         {
-            var incrementos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var bloques = new Stack<string>();
-            bool dentroBucle = false;
-            foreach (string linea in (fuente ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
-            {
-                string texto = linea.Trim();
-                if (Regex.IsMatch(texto, @"^SI\b", RegexOptions.IgnoreCase))
-                    bloques.Push("SI");
-                if (Regex.IsMatch(texto, @"^(REPETIR|MIENTRAS)\b", RegexOptions.IgnoreCase))
-                {
-                    bloques.Push("BUCLE");
-                    dentroBucle = true;
-                }
-
-                if (dentroBucle)
-                {
-                    var incremento = Regex.Match(texto,
-                        @"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\1\s*\+\s*(\d+)\s*;?$");
-                    if (incremento.Success)
-                        incrementos[incremento.Groups[1].Value] = incremento.Groups[2].Value;
-                }
-
-                if (Regex.IsMatch(texto, @"^HASTA\b", RegexOptions.IgnoreCase))
-                {
-                    if (bloques.Count > 0 && bloques.Peek() == "BUCLE")
-                        bloques.Pop();
-                    dentroBucle = bloques.Contains("BUCLE");
-                }
-                else if (Regex.IsMatch(texto, @"^FIN\s*;?\s*$", RegexOptions.IgnoreCase) && bloques.Count > 0)
-                {
-                    bloques.Pop();
-                    dentroBucle = bloques.Contains("BUCLE");
-                }
-            }
-
-            for (int i = 0; i + 4 < codigoP.Count; i++)
-            {
-                var direccion = Regex.Match(codigoP[i].Trim(), @"^lda\s+([A-Za-z_][A-Za-z0-9_]*)$", RegexOptions.IgnoreCase);
-                if (!direccion.Success || !incrementos.TryGetValue(direccion.Groups[1].Value, out string cantidad))
-                    continue;
-
-                string variable = direccion.Groups[1].Value;
-                if (Regex.IsMatch(codigoP[i + 1].Trim(), "^lod\\s+" + Regex.Escape(variable) + "$", RegexOptions.IgnoreCase) &&
-                    Regex.IsMatch(codigoP[i + 2].Trim(), "^ldc\\s+" + Regex.Escape(cantidad) + "$", RegexOptions.IgnoreCase) &&
-                    Regex.IsMatch(codigoP[i + 3].Trim(), @"^adi$", RegexOptions.IgnoreCase) &&
-                    Regex.IsMatch(codigoP[i + 4].Trim(), @"^sto$", RegexOptions.IgnoreCase))
-                {
-                    string fragmento = string.Join(" ", codigoP.Skip(i).Take(5).Select(linea => linea.Trim()).ToArray());
-                    logs.Add(string.Format("Línea Código P {0}: «{1}» -> Bucles: reducción de fuerza; el incremento de {2} se expresa con inc {3}.",
-                        i + 1, fragmento, variable, cantidad));
-                    codigoP[i + 1] = "inc " + cantidad;
-                    codigoP.RemoveRange(i + 2, 3);
-                }
-            }
+            return string.Join(Environment.NewLine,
+                lineas.Where(linea => !string.IsNullOrWhiteSpace(linea)).ToArray()).Trim();
         }
 
         private static List<string> TokenizarExpresion(string expresion)

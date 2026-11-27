@@ -18,11 +18,7 @@ namespace AnalizadorLexico
 
             EmitirBloque(tokens, 0, tokens.Count);
 
-            while (instrucciones.Count > 0 &&
-                   string.IsNullOrEmpty(instrucciones[instrucciones.Count - 1]))
-                instrucciones.RemoveAt(instrucciones.Count - 1);
-
-            instrucciones.Add(string.Empty);
+            instrucciones.RemoveAll(string.IsNullOrWhiteSpace);
             instrucciones.Add("stp");
             return string.Join(Environment.NewLine, instrucciones);
         }
