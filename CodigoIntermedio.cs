@@ -3,15 +3,20 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using AnalizadorSintactico;
 
 namespace AnalizadorLexico
 {
     public partial class CodigoIntermedio : Form
     {
+        private string codigoFuenteActual = string.Empty;
+        private readonly string[] codigoIntermedioOriginal = new string[6];
+
         public CodigoIntermedio()
         {
             InitializeComponent();
             ConfigurarComponentesLectura();
+            btnOptimizar.Click += btnOptimizar_Click;
         }
 
         public void CargarCodigo(string codigoIntermedio, string codigoFuente = null)
@@ -21,9 +26,11 @@ namespace AnalizadorLexico
                 codigoIntermedio = string.Empty;
             }
 
-            rtCodigoP.Text = codigoIntermedio;
+            codigoIntermedioOriginal[0] = codigoIntermedio;
+            rtCodigoP.Text = Costo.NumerarLineas(codigoIntermedio);
             var fuente = string.IsNullOrWhiteSpace(codigoFuente) ? codigoIntermedio : codigoFuente;
             var textoFuente = NormalizarFuente(fuente);
+            codigoFuenteActual = textoFuente;
 
             var triplos = GenerarTriplosDesdeFuente(textoFuente);
             dgTriplos.Rows.Clear();
@@ -31,7 +38,8 @@ namespace AnalizadorLexico
             {
                 dgTriplos.Rows.Add(triple.Indice, triple.Op, triple.Arg1, triple.Arg2);
             }
-            rtTresDireccionesTriplos.Text = string.Join(Environment.NewLine, triplos.Select(t => t.Representacion).ToArray());
+            codigoIntermedioOriginal[1] = string.Join(Environment.NewLine, triplos.Select(t => t.Representacion).ToArray());
+            rtTresDireccionesTriplos.Text = Costo.NumerarLineas(codigoIntermedioOriginal[1]);
 
             var cuadruplos = GenerarCuadruplosDesdeFuente(textoFuente);
             dgCuadruplos.Rows.Clear();
@@ -39,7 +47,8 @@ namespace AnalizadorLexico
             {
                 dgCuadruplos.Rows.Add(cuadruplo.Indice, cuadruplo.Op, cuadruplo.Arg1, cuadruplo.Arg2, cuadruplo.Resultado);
             }
-            rtTresDireccionesCuadruplos.Text = string.Join(Environment.NewLine, cuadruplos.Select(c => c.Representacion).ToArray());
+            codigoIntermedioOriginal[2] = string.Join(Environment.NewLine, cuadruplos.Select(c => c.Representacion).ToArray());
+            rtTresDireccionesCuadruplos.Text = Costo.NumerarLineas(codigoIntermedioOriginal[2]);
 
             var prefija = GenerarNotacionPrefijaDesdeFuente(textoFuente);
             dgPrefija.Rows.Clear();
@@ -47,12 +56,13 @@ namespace AnalizadorLexico
             {
                 dgPrefija.Rows.Add(fila.Simbolo, fila.Accion, fila.Pila, fila.Calculos);
             }
-            rtResultadoPrefija.Text = string.Join(Environment.NewLine,
+            codigoIntermedioOriginal[3] = string.Join(Environment.NewLine,
                 prefija
                     .Where(x => !string.IsNullOrWhiteSpace(x.Resultado))
                     .Select(x => x.Resultado)
                     .Distinct()
                     .ToArray());
+            rtResultadoPrefija.Text = Costo.NumerarLineas(codigoIntermedioOriginal[3]);
 
             var postfija = GenerarNotacionPostfijaDesdeFuente(textoFuente);
             dgPostfija.Rows.Clear();
@@ -60,12 +70,45 @@ namespace AnalizadorLexico
             {
                 dgPostfija.Rows.Add(fila.Simbolo, fila.Accion, fila.Pila, fila.Calculos);
             }
-            rtResultadoPostfija.Text = string.Join(Environment.NewLine,
+            codigoIntermedioOriginal[4] = string.Join(Environment.NewLine,
                 postfija
                     .Where(x => !string.IsNullOrWhiteSpace(x.Resultado))
                     .Select(x => x.Resultado)
                     .Distinct()
                     .ToArray());
+            rtResultadoPostfija.Text = Costo.NumerarLineas(codigoIntermedioOriginal[4]);
+
+            var infija = new GeneradorOptimizacion().GenerarNotacionInfijaDesdeFuente(textoFuente);
+            dgInfija.Rows.Clear();
+            foreach (var fila in infija)
+            {
+                dgInfija.Rows.Add(fila.Simbolo, fila.Accion, fila.Pila, fila.Resultado);
+            }
+            codigoIntermedioOriginal[5] = string.Join(Environment.NewLine,
+                infija
+                    .Where(x => !string.IsNullOrWhiteSpace(x.Resultado))
+                    .Select(x => x.Resultado)
+                    .Distinct()
+                    .ToArray());
+            rtInfija.Text = Costo.NumerarLineas(codigoIntermedioOriginal[5]);
+        }
+
+        private void btnOptimizar_Click(object sender, EventArgs e)
+        {
+            var resultado = new GeneradorOptimizacion().Optimizar(
+                codigoFuenteActual,
+                codigoIntermedioOriginal[0],
+                codigoIntermedioOriginal[1],
+                codigoIntermedioOriginal[2],
+                codigoIntermedioOriginal[3],
+                codigoIntermedioOriginal[4],
+                codigoIntermedioOriginal[5]);
+
+            var formulario = new Optimizacion();
+            formulario.CargarResultados(resultado, codigoIntermedioOriginal[0], codigoIntermedioOriginal[1],
+                codigoIntermedioOriginal[2], codigoIntermedioOriginal[3],
+                codigoIntermedioOriginal[4], codigoIntermedioOriginal[5]);
+            formulario.Show(this);
         }
 
         private void ConfigurarComponentesLectura()
@@ -75,10 +118,12 @@ namespace AnalizadorLexico
             rtTresDireccionesCuadruplos.ReadOnly = true;
             rtResultadoPrefija.ReadOnly = true;
             rtResultadoPostfija.ReadOnly = true;
+            rtInfija.ReadOnly = true;
             dgTriplos.ReadOnly = true;
             dgCuadruplos.ReadOnly = true;
             dgPrefija.ReadOnly = true;
             dgPostfija.ReadOnly = true;
+            dgInfija.ReadOnly = true;
         }
 
         private static string NormalizarFuente(string fuente)

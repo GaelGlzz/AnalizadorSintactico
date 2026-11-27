@@ -56,6 +56,10 @@ namespace AnalizadorLexico
             this.rtResultadoPrefija = new System.Windows.Forms.RichTextBox();
             this.lblNotacionPrefija = new System.Windows.Forms.Label();
             this.dgPrefija = new System.Windows.Forms.DataGridView();
+            this.LeidoPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.AccionPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.PilaPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.CalculosPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.tabPostfija = new System.Windows.Forms.TabPage();
             this.label3 = new System.Windows.Forms.Label();
             this.rtResultadoPostfija = new System.Windows.Forms.RichTextBox();
@@ -65,10 +69,16 @@ namespace AnalizadorLexico
             this.AccionPostfija = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.PilaPostfija = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.CalculosPostfija = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.LeidoPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.AccionPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.PilaPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.CalculosPrefija = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.btnOptimizar = new System.Windows.Forms.Button();
+            this.tabInfija = new System.Windows.Forms.TabPage();
+            this.label4 = new System.Windows.Forms.Label();
+            this.rtInfija = new System.Windows.Forms.RichTextBox();
+            this.label5 = new System.Windows.Forms.Label();
+            this.dgInfija = new System.Windows.Forms.DataGridView();
+            this.dataGridViewTextBoxColumn1 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.dataGridViewTextBoxColumn2 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.dataGridViewTextBoxColumn3 = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.dataGridViewTextBoxColumn4 = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.tabIntermedio.SuspendLayout();
             this.tabCodigoP.SuspendLayout();
             this.tabTriplos.SuspendLayout();
@@ -79,6 +89,8 @@ namespace AnalizadorLexico
             ((System.ComponentModel.ISupportInitialize)(this.dgPrefija)).BeginInit();
             this.tabPostfija.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgPostfija)).BeginInit();
+            this.tabInfija.SuspendLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.dgInfija)).BeginInit();
             this.SuspendLayout();
             // 
             // tabIntermedio
@@ -88,6 +100,7 @@ namespace AnalizadorLexico
             this.tabIntermedio.Controls.Add(this.tabCuadruplos);
             this.tabIntermedio.Controls.Add(this.tabPrefija);
             this.tabIntermedio.Controls.Add(this.tabPostfija);
+            this.tabIntermedio.Controls.Add(this.tabInfija);
             this.tabIntermedio.Location = new System.Drawing.Point(12, 12);
             this.tabIntermedio.Name = "tabIntermedio";
             this.tabIntermedio.SelectedIndex = 0;
@@ -356,6 +369,34 @@ namespace AnalizadorLexico
             this.dgPrefija.Size = new System.Drawing.Size(510, 236);
             this.dgPrefija.TabIndex = 0;
             // 
+            // LeidoPrefija
+            // 
+            this.LeidoPrefija.HeaderText = "Símbolo";
+            this.LeidoPrefija.Name = "LeidoPrefija";
+            this.LeidoPrefija.ReadOnly = true;
+            this.LeidoPrefija.Width = 71;
+            // 
+            // AccionPrefija
+            // 
+            this.AccionPrefija.HeaderText = "Acción";
+            this.AccionPrefija.Name = "AccionPrefija";
+            this.AccionPrefija.ReadOnly = true;
+            this.AccionPrefija.Width = 65;
+            // 
+            // PilaPrefija
+            // 
+            this.PilaPrefija.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.PilaPrefija.HeaderText = "Pila";
+            this.PilaPrefija.Name = "PilaPrefija";
+            this.PilaPrefija.ReadOnly = true;
+            // 
+            // CalculosPrefija
+            // 
+            this.CalculosPrefija.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.CalculosPrefija.HeaderText = "Cálculos";
+            this.CalculosPrefija.Name = "CalculosPrefija";
+            this.CalculosPrefija.ReadOnly = true;
+            // 
             // tabPostfija
             // 
             this.tabPostfija.Controls.Add(this.label3);
@@ -438,39 +479,104 @@ namespace AnalizadorLexico
             this.CalculosPostfija.Name = "CalculosPostfija";
             this.CalculosPostfija.ReadOnly = true;
             // 
-            // LeidoPrefija
+            // btnOptimizar
             // 
-            this.LeidoPrefija.HeaderText = "Símbolo";
-            this.LeidoPrefija.Name = "LeidoPrefija";
-            this.LeidoPrefija.ReadOnly = true;
-            this.LeidoPrefija.Width = 71;
+            this.btnOptimizar.Location = new System.Drawing.Point(451, 437);
+            this.btnOptimizar.Name = "btnOptimizar";
+            this.btnOptimizar.Size = new System.Drawing.Size(75, 23);
+            this.btnOptimizar.TabIndex = 1;
+            this.btnOptimizar.Text = "Optimizar";
+            this.btnOptimizar.UseVisualStyleBackColor = true;
             // 
-            // AccionPrefija
+            // tabInfija
             // 
-            this.AccionPrefija.HeaderText = "Acción";
-            this.AccionPrefija.Name = "AccionPrefija";
-            this.AccionPrefija.ReadOnly = true;
-            this.AccionPrefija.Width = 65;
+            this.tabInfija.Controls.Add(this.label4);
+            this.tabInfija.Controls.Add(this.rtInfija);
+            this.tabInfija.Controls.Add(this.label5);
+            this.tabInfija.Controls.Add(this.dgInfija);
+            this.tabInfija.Location = new System.Drawing.Point(4, 22);
+            this.tabInfija.Name = "tabInfija";
+            this.tabInfija.Padding = new System.Windows.Forms.Padding(3);
+            this.tabInfija.Size = new System.Drawing.Size(516, 387);
+            this.tabInfija.TabIndex = 5;
+            this.tabInfija.Text = "Notación Infija";
+            this.tabInfija.UseVisualStyleBackColor = true;
             // 
-            // PilaPrefija
+            // label4
             // 
-            this.PilaPrefija.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.PilaPrefija.HeaderText = "Pila";
-            this.PilaPrefija.Name = "PilaPrefija";
-            this.PilaPrefija.ReadOnly = true;
+            this.label4.AutoSize = true;
+            this.label4.Location = new System.Drawing.Point(2, 268);
+            this.label4.Name = "label4";
+            this.label4.Size = new System.Drawing.Size(79, 13);
+            this.label4.TabIndex = 11;
+            this.label4.Text = "Resultado infija";
             // 
-            // CalculosPrefija
+            // rtInfija
             // 
-            this.CalculosPrefija.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.CalculosPrefija.HeaderText = "Cálculos";
-            this.CalculosPrefija.Name = "CalculosPrefija";
-            this.CalculosPrefija.ReadOnly = true;
+            this.rtInfija.Location = new System.Drawing.Point(8, 284);
+            this.rtInfija.Name = "rtInfija";
+            this.rtInfija.Size = new System.Drawing.Size(505, 97);
+            this.rtInfija.TabIndex = 10;
+            this.rtInfija.Text = "";
+            // 
+            // label5
+            // 
+            this.label5.AutoSize = true;
+            this.label5.Location = new System.Drawing.Point(5, 5);
+            this.label5.Name = "label5";
+            this.label5.Size = new System.Drawing.Size(128, 13);
+            this.label5.TabIndex = 9;
+            this.label5.Text = "Tabla de evaluación infija";
+            // 
+            // dgInfija
+            // 
+            this.dgInfija.AllowUserToDeleteRows = false;
+            this.dgInfija.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            this.dgInfija.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
+            this.dataGridViewTextBoxColumn1,
+            this.dataGridViewTextBoxColumn2,
+            this.dataGridViewTextBoxColumn3,
+            this.dataGridViewTextBoxColumn4});
+            this.dgInfija.Location = new System.Drawing.Point(5, 21);
+            this.dgInfija.Name = "dgInfija";
+            this.dgInfija.ReadOnly = true;
+            this.dgInfija.Size = new System.Drawing.Size(510, 244);
+            this.dgInfija.TabIndex = 8;
+            // 
+            // dataGridViewTextBoxColumn1
+            // 
+            this.dataGridViewTextBoxColumn1.HeaderText = "Símbolo";
+            this.dataGridViewTextBoxColumn1.Name = "dataGridViewTextBoxColumn1";
+            this.dataGridViewTextBoxColumn1.ReadOnly = true;
+            this.dataGridViewTextBoxColumn1.Width = 71;
+            // 
+            // dataGridViewTextBoxColumn2
+            // 
+            this.dataGridViewTextBoxColumn2.HeaderText = "Acción";
+            this.dataGridViewTextBoxColumn2.Name = "dataGridViewTextBoxColumn2";
+            this.dataGridViewTextBoxColumn2.ReadOnly = true;
+            this.dataGridViewTextBoxColumn2.Width = 65;
+            // 
+            // dataGridViewTextBoxColumn3
+            // 
+            this.dataGridViewTextBoxColumn3.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.dataGridViewTextBoxColumn3.HeaderText = "Pila";
+            this.dataGridViewTextBoxColumn3.Name = "dataGridViewTextBoxColumn3";
+            this.dataGridViewTextBoxColumn3.ReadOnly = true;
+            // 
+            // dataGridViewTextBoxColumn4
+            // 
+            this.dataGridViewTextBoxColumn4.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.dataGridViewTextBoxColumn4.HeaderText = "Cálculos";
+            this.dataGridViewTextBoxColumn4.Name = "dataGridViewTextBoxColumn4";
+            this.dataGridViewTextBoxColumn4.ReadOnly = true;
             // 
             // CodigoIntermedio
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(548, 430);
+            this.ClientSize = new System.Drawing.Size(548, 472);
+            this.Controls.Add(this.btnOptimizar);
             this.Controls.Add(this.tabIntermedio);
             this.Name = "CodigoIntermedio";
             this.Text = "CodigoIntermedio";
@@ -490,6 +596,9 @@ namespace AnalizadorLexico
             this.tabPostfija.ResumeLayout(false);
             this.tabPostfija.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgPostfija)).EndInit();
+            this.tabInfija.ResumeLayout(false);
+            this.tabInfija.PerformLayout();
+            ((System.ComponentModel.ISupportInitialize)(this.dgInfija)).EndInit();
             this.ResumeLayout(false);
 
         }
@@ -537,5 +646,15 @@ namespace AnalizadorLexico
         private System.Windows.Forms.DataGridViewTextBoxColumn AccionPrefija;
         private System.Windows.Forms.DataGridViewTextBoxColumn PilaPrefija;
         private System.Windows.Forms.DataGridViewTextBoxColumn CalculosPrefija;
+        private System.Windows.Forms.Button btnOptimizar;
+        private System.Windows.Forms.TabPage tabInfija;
+        private System.Windows.Forms.Label label4;
+        private System.Windows.Forms.RichTextBox rtInfija;
+        private System.Windows.Forms.Label label5;
+        private System.Windows.Forms.DataGridView dgInfija;
+        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn1;
+        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn2;
+        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn3;
+        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn4;
     }
 }
