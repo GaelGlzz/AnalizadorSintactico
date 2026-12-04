@@ -117,9 +117,51 @@ namespace AnalizadorLexico
             codigoIntermedioForm.BringToFront();
         }
 
+        private void btnGenerarObjeto_Click(object sender, EventArgs e)
+        {
+            if (!analisisAprobado)
+            {
+                MessageBox.Show(
+                    "Primero debes completar correctamente el análisis léxico, sintáctico y semántico.",
+                    "Código objeto",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                string codigoP = generadorCodigoP.Generar(tokensLexico);
+                if (string.IsNullOrWhiteSpace(codigoP))
+                {
+                    MessageBox.Show(
+                        "No se pudo generar el Código P del programa actual.",
+                        "Código objeto",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                rtCIntermedio.Text = codigoP;
+                var formulario = new CodigoObjeto();
+                formulario.CargarCodigo(codigoP);
+                formulario.Show(this);
+                formulario.BringToFront();
+            }
+            catch (FormatException ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "No se pudo generar el código objeto",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
         public Form1()
         {
             InitializeComponent();
+            btnGenerarObjeto.Click += btnGenerarObjeto_Click;
 
             lexer = new Lexer();
             lexerDB = new LexerDB();
@@ -130,6 +172,7 @@ namespace AnalizadorLexico
             btnGenerarIntermedio.Enabled = false;
             btnCodigoIntermedio.Enabled = false;
             btnVerIntermedio.Enabled = false;
+            btnGenerarObjeto.Enabled = false;
 
             if (!lexerDB.IsMatrizLoaded())
             {
@@ -1817,13 +1860,14 @@ namespace AnalizadorLexico
             tablaSimbolos.Clear();
             analisisAprobado = false;
             btnGenerarIntermedio.Enabled = false;
+            btnGenerarObjeto.Enabled = false;
             rtCIntermedio.Clear();
             tokensLexico.Clear();
             pilaScopes.Clear();
             contadoresScopes.Clear();
 
             string[] lines =
-                RemoveLineNumbers(rtbFuente.Text)
+                ProcesadorFunciones.ExpandirFunciones(RemoveLineNumbers(rtbFuente.Text))
                 .Split(
                     new[] { '\r', '\n' },
                     StringSplitOptions.RemoveEmptyEntries);
@@ -2407,6 +2451,7 @@ namespace AnalizadorLexico
                     tablaSimbolos.Clear();
                     analisisAprobado = false;
                     btnGenerarIntermedio.Enabled = false;
+                    btnGenerarObjeto.Enabled = false;
                     rtCIntermedio.Clear();
                 }
             }
@@ -2427,6 +2472,7 @@ namespace AnalizadorLexico
             rtSintaxis.Clear();
             analisisAprobado = false;
             btnGenerarIntermedio.Enabled = false;
+            btnGenerarObjeto.Enabled = false;
             rtCIntermedio.Clear();
         }
 
@@ -2512,6 +2558,7 @@ namespace AnalizadorLexico
                     MessageBoxIcon.Warning);
                 analisisAprobado = false;
                 btnGenerarIntermedio.Enabled = false;
+                btnGenerarObjeto.Enabled = false;
             }
             else
             {
@@ -2530,6 +2577,7 @@ namespace AnalizadorLexico
                 btnGenerarIntermedio.Enabled = analisisAprobado;
                 btnCodigoIntermedio.Enabled = analisisAprobado;
                 btnVerIntermedio.Enabled = analisisAprobado && !string.IsNullOrWhiteSpace(rtCIntermedio.Text);
+                btnGenerarObjeto.Enabled = analisisAprobado;
 
                 if (hayErroresAnalisis)
                 {
@@ -2586,8 +2634,8 @@ namespace AnalizadorLexico
                 new List<ParserSintactico.TokenSintactico>();
 
             string[] lines =
-                RemoveLineNumbers(
-                    rtbFuente.Text)
+                ProcesadorFunciones.ExpandirFunciones(RemoveLineNumbers(
+                    rtbFuente.Text))
                 .Split(
                     new[] { '\r', '\n' },
                     StringSplitOptions.RemoveEmptyEntries);

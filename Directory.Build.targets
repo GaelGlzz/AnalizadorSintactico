@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup>
+	<Compile Include="$(MSBuildThisFileDirectory)CodigoObjeto.cs" />
+	<Compile Include="$(MSBuildThisFileDirectory)GeneradorCodigoObjeto.cs" />
+  </ItemGroup>
+</Project>

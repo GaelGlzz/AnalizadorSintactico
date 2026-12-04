@@ -18,11 +18,7 @@ namespace AnalizadorLexico
 
             EmitirBloque(tokens, 0, tokens.Count);
 
-            while (instrucciones.Count > 0 &&
-                   string.IsNullOrEmpty(instrucciones[instrucciones.Count - 1]))
-                instrucciones.RemoveAt(instrucciones.Count - 1);
-
-            instrucciones.Add(string.Empty);
+            instrucciones.RemoveAll(string.IsNullOrWhiteSpace);
             instrucciones.Add("stp");
             return string.Join(Environment.NewLine, instrucciones);
         }
@@ -147,9 +143,22 @@ namespace AnalizadorLexico
                 return inicio + 1;
 
             string etiquetaFalso = NuevaEtiqueta();
+            int inicioSino = EncontrarSino(tokens, cuerpoInicio, finBloque);
             instrucciones.Add("fjp " + etiquetaFalso);
-            EmitirBloque(tokens, cuerpoInicio, finBloque);
-            instrucciones.Add("lab " + etiquetaFalso);
+            if (inicioSino >= 0)
+            {
+                string etiquetaFin = NuevaEtiqueta();
+                EmitirBloque(tokens, cuerpoInicio, inicioSino);
+                instrucciones.Add("ujp " + etiquetaFin);
+                instrucciones.Add("lab " + etiquetaFalso);
+                EmitirBloque(tokens, inicioSino + 1, finBloque);
+                instrucciones.Add("lab " + etiquetaFin);
+            }
+            else
+            {
+                EmitirBloque(tokens, cuerpoInicio, finBloque);
+                instrucciones.Add("lab " + etiquetaFalso);
+            }
 
             return finBloque + 1;
         }
@@ -318,7 +327,18 @@ namespace AnalizadorLexico
 
             private int EncontrarSino(IList<Token> tokens, int inicio, int fin)
             {
-                return EncontrarCategoria(tokens, inicio, fin, "PR7");
+                int profundidad = 0;
+                for (int indice = inicio; indice < fin; indice++)
+                {
+                    if (EsCategoria(tokens[indice], "SI", "PR5", "REPETIR", "PR10", "MIENTRAS", "PR14"))
+                        profundidad++;
+                    else if (EsCategoria(tokens[indice], "FIN", "PR2") && profundidad > 0)
+                        profundidad--;
+                    else if (profundidad == 0 && EsCategoria(tokens[indice], "SINO", "PR7"))
+                        return indice;
+                }
+
+                return -1;
             }
 
             private int EncontrarFinBloque(IList<Token> tokens, int inicio, int fin)
