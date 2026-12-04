@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace AnalizadorLexico
 {
@@ -10,11 +11,14 @@ namespace AnalizadorLexico
     {
         public string CodigoEnsamblador { get; private set; }
         public string CodigoMaquina { get; private set; }
+        public string CodigoEnsambladorVirtual { get; private set; }
 
-        internal ResultadoCodigoObjeto(string codigoEnsamblador, string codigoMaquina)
+        internal ResultadoCodigoObjeto(string codigoEnsamblador, string codigoMaquina,
+            string codigoEnsambladorVirtual)
         {
             CodigoEnsamblador = codigoEnsamblador;
             CodigoMaquina = codigoMaquina;
+            CodigoEnsambladorVirtual = codigoEnsambladorVirtual;
         }
     }
 
@@ -64,13 +68,12 @@ namespace AnalizadorLexico
             }
 
             Dictionary<string, int> direccionesEtiquetas = CalcularDireccionesEtiquetas(instrucciones);
-            string ensamblador = GenerarEnsamblador(
+            string ensambladorVirtual = GenerarEnsamblador(
                 instrucciones, variables, constantes, indicesVariables, indicesConstantes);
-            string maquina = GenerarCodigoMaquina(
-                instrucciones, variables, constantes, indicesVariables,
-                indicesConstantes, direccionesEtiquetas);
+            string ensamblador8088 = GenerarEnsamblador8088(instrucciones, variables, constantes, indicesVariables);
+            string instruccionesCompilacion = GenerarInstruccionesCompilacion8088();
 
-            return new ResultadoCodigoObjeto(ensamblador, maquina);
+            return new ResultadoCodigoObjeto(ensamblador8088, instruccionesCompilacion, ensambladorVirtual);
         }
 
         private static List<InstruccionP> AnalizarCodigoP(string codigoP)
@@ -210,6 +213,695 @@ namespace AnalizadorLexico
             return etiquetas;
         }
 
+        private static string GenerarEnsamblador8088(
+            IList<InstruccionP> instrucciones,
+            IList<string> variables,
+            IList<Constante> constantes,
+            IDictionary<string, int> indicesVariables)
+        {
+            var salida = new StringBuilder();
+            salida.AppendLine("; KaViGex - Ensamblador Intel 8088, programa DOS .COM");
+            salida.AppendLine("; Sintaxis compatible con TASM/MASM. Registros y opcodes del 8088 real.");
+            salida.AppendLine("; Aritmetica: enteros con signo de 16 bits. Las cadenas usan terminacion cero.");
+            salida.AppendLine(".MODEL TINY");
+            salida.AppendLine(".8086");
+            salida.AppendLine(".CODE");
+            salida.AppendLine("ORG 100h");
+            salida.AppendLine("start:");
+            salida.AppendLine("    JMP __program_main");
+            salida.AppendLine();
+            salida.AppendLine("; Variables: palabra de valor y tipo (0=numero, 1=cadena, 3=booleano)");
+            for (int indice = 0; indice < variables.Count; indice++)
+                salida.AppendFormat(CultureInfo.InvariantCulture, "{0} DW 0, 0 ; {1}{2}",
+                    NombreVariable8088(indice), variables[indice], Environment.NewLine);
+            salida.AppendLine("evalTop DW 0");
+            salida.AppendLine("evalStack DW 512 DUP (0) ; 256 valores: tipo, contenido");
+            salida.AppendLine("inputBuffer DB 80, 0, 80 DUP (0)");
+            salida.AppendLine("concatTop DW 0");
+            salida.AppendLine("concatBuffer DB 4096 DUP (0)");
+            salida.AppendLine("boolTrue DB 'verdadero', 0");
+            salida.AppendLine("boolFalse DB 'falso', 0");
+            salida.AppendLine();
+            salida.AppendLine("; Constantes del programa");
+            for (int indice = 0; indice < constantes.Count; indice++)
+            {
+                Constante constante = constantes[indice];
+                string nombre = NombreConstante(indice);
+                if (constante.Tipo == 1)
+                {
+                    string texto = constante.Literal.Substring(1, constante.Literal.Length - 2);
+                    byte[] bytes = Encoding.GetEncoding(437).GetBytes(DecodificarCadena(texto));
+                    salida.AppendFormat(CultureInfo.InvariantCulture, "{0} DB {1}, 0{2}",
+                        nombre, BytesDecimal(bytes), Environment.NewLine);
+                }
+                else
+                {
+                    salida.AppendFormat(CultureInfo.InvariantCulture, "{0} DW {1}{2}",
+                        nombre, ObtenerLiteralEntero8088(constante.Literal), Environment.NewLine);
+                }
+            }
+
+            salida.AppendLine();
+            salida.AppendLine("__program_main:");
+            salida.AppendLine("    PUSH CS");
+            salida.AppendLine("    POP DS");
+            salida.AppendLine("    MOV WORD PTR evalTop, 0");
+
+            int etiquetaInterna = 0;
+            foreach (InstruccionP instruccion in instrucciones)
+            {
+                if (instruccion.EsEtiqueta)
+                {
+                    salida.AppendLine(instruccion.Operando + ":");
+                    continue;
+                }
+
+                salida.AppendFormat(CultureInfo.InvariantCulture, "    ; Codigo P, linea {0}: {1}{2}",
+                    instruccion.LineaFuente, instruccion.Mnemotecnico +
+                    (instruccion.Operando.Length == 0 ? string.Empty : " " + instruccion.Operando), Environment.NewLine);
+
+                switch (instruccion.Mnemotecnico)
+                {
+                    case "lda":
+                        EmitirPush8088(salida, 2, "OFFSET " + NombreVariable8088(indicesVariables[instruccion.Operando]));
+                        break;
+                    case "ldc":
+                        Constante constante = constantes[ObtenerIndiceConstante(instruccion.Operando, constantes)];
+                        int tipoConstante = constante.Tipo == 1 ? 1 : constante.Tipo == 2 ? 3 : 0;
+                        EmitirPush8088(salida, tipoConstante,
+                            constante.Tipo == 1
+                                ? "OFFSET " + NombreConstante(ObtenerIndiceConstante(instruccion.Operando, constantes))
+                                : ObtenerLiteralEntero8088(instruccion.Operando));
+                        break;
+                    case "lod":
+                        salida.AppendFormat(CultureInfo.InvariantCulture,
+                            "    MOV AX, WORD PTR {0}{1}    MOV DX, WORD PTR {0}+2{1}",
+                            NombreVariable8088(indicesVariables[instruccion.Operando]), Environment.NewLine);
+                        EmitirPushRegistros8088(salida, "DX", "AX");
+                        break;
+                    case "sto":
+                        EmitirPop8088(salida, "CX", "SI");
+                        EmitirPop8088(salida, "AX", "DX");
+                        salida.AppendLine("    MOV DI, AX");
+                        salida.AppendLine("    MOV WORD PTR [DI], CX");
+                        salida.AppendLine("    MOV WORD PTR [DI+2], SI");
+                        break;
+                    case "rdi":
+                        salida.AppendLine("    CALL ReadValue");
+                        EmitirPushRegistros8088(salida, "DX", "AX");
+                        break;
+                    case "wri":
+                        EmitirPop8088(salida, "AX", "DX");
+                        salida.AppendLine("    CMP DX, 1");
+                        salida.AppendLine("    JNE __print_number_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("    CALL PrintString");
+                        salida.AppendLine("    JMP __print_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("__print_number_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        salida.AppendLine("    CMP DX, 3");
+                        salida.AppendLine("    JNE __print_integer_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("    CALL PrintBoolean");
+                        salida.AppendLine("    JMP __print_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("__print_integer_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        salida.AppendLine("    CALL PrintInt");
+                        salida.AppendLine("__print_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        salida.AppendLine("    CALL PrintNewLine");
+                        etiquetaInterna++;
+                        break;
+                    case "adi":
+                        EmitirPopBinario8088(salida);
+                        salida.AppendLine("    CMP DX, 1");
+                        salida.AppendLine("    JNE __add_numeric_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("    CMP SI, 1");
+                        salida.AppendLine("    JNE __runtime_type_error");
+                        salida.AppendLine("    CALL ConcatStrings");
+                        salida.AppendLine("    MOV DX, 1");
+                        salida.AppendLine("    JMP __add_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("__add_numeric_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        salida.AppendLine("    CMP DX, 0");
+                        salida.AppendLine("    JNE __runtime_type_error");
+                        salida.AppendLine("    CMP SI, 0");
+                        salida.AppendLine("    JNE __runtime_type_error");
+                        salida.AppendLine("    ADD AX, CX");
+                        salida.AppendLine("    JO __runtime_arithmetic_error");
+                        salida.AppendLine("    XOR DX, DX");
+                        salida.AppendLine("__add_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        EmitirPushRegistros8088(salida, "DX", "AX");
+                        etiquetaInterna++;
+                        break;
+                    case "sbi":
+                        EmitirPopBinario8088(salida);
+                        EmitirValidacionNumerica8088(salida);
+                        salida.AppendLine("    SUB AX, CX");
+                        salida.AppendLine("    JO __runtime_arithmetic_error");
+                        EmitirPushRegistros8088(salida, "0", "AX");
+                        break;
+                    case "mli":
+                        EmitirPopBinario8088(salida);
+                        EmitirValidacionNumerica8088(salida);
+                        salida.AppendLine("    IMUL CX");
+                        salida.AppendLine("    JO __runtime_arithmetic_error");
+                        EmitirPushRegistros8088(salida, "0", "AX");
+                        break;
+                    case "dvi":
+                        EmitirPopBinario8088(salida);
+                        EmitirValidacionNumerica8088(salida);
+                        salida.AppendLine("    CMP CX, 0");
+                        salida.AppendLine("    JE __runtime_divide_error");
+                        salida.AppendLine("    CWD");
+                        salida.AppendLine("    CMP AX, 8000h");
+                        salida.AppendLine("    JNE __divide_execute_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("    CMP CX, -1");
+                        salida.AppendLine("    JE __runtime_arithmetic_error");
+                        salida.AppendLine("__divide_execute_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        salida.AppendLine("    IDIV CX");
+                        EmitirPushRegistros8088(salida, "0", "AX");
+                        etiquetaInterna++;
+                        break;
+                    case "gri": case "grt":
+                        EmitirComparacion8088(salida, "JG", etiquetaInterna++);
+                        break;
+                    case "geq":
+                        EmitirComparacion8088(salida, "JGE", etiquetaInterna++);
+                        break;
+                    case "les":
+                        EmitirComparacion8088(salida, "JL", etiquetaInterna++);
+                        break;
+                    case "leq":
+                        EmitirComparacion8088(salida, "JLE", etiquetaInterna++);
+                        break;
+                    case "neq":
+                        EmitirComparacion8088(salida, "JNE", etiquetaInterna++);
+                        break;
+                    case "eql": case "equ":
+                        EmitirComparacion8088(salida, "JE", etiquetaInterna++);
+                        break;
+                    case "and":
+                        EmitirLogico8088(salida, true, etiquetaInterna++);
+                        break;
+                    case "orr":
+                        EmitirLogico8088(salida, false, etiquetaInterna++);
+                        break;
+                    case "not":
+                        EmitirPop8088(salida, "AX", "DX");
+                        salida.AppendLine("    CMP AX, 0");
+                        salida.AppendLine("    MOV AX, 0");
+                        salida.AppendLine("    JNE __not_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture));
+                        salida.AppendLine("    INC AX");
+                        salida.AppendLine("__not_done_" + etiquetaInterna.ToString(CultureInfo.InvariantCulture) + ":");
+                        EmitirPushRegistros8088(salida, "3", "AX");
+                        etiquetaInterna++;
+                        break;
+                    case "fjp":
+                        EmitirPop8088(salida, "AX", "DX");
+                        salida.AppendLine("    CMP AX, 0");
+                        salida.AppendLine("    JE " + instruccion.Operando);
+                        break;
+                    case "ujp":
+                        salida.AppendLine("    JMP " + instruccion.Operando);
+                        break;
+                    case "dpl":
+                        salida.AppendLine("    MOV BX, WORD PTR evalTop");
+                        salida.AppendLine("    MOV AX, WORD PTR [evalStack+BX-4]");
+                        salida.AppendLine("    MOV DX, WORD PTR [evalStack+BX-2]");
+                        EmitirPushRegistros8088(salida, "AX", "DX");
+                        break;
+                    case "inc":
+                        EmitirPop8088(salida, "AX", "DX");
+                        salida.AppendLine("    MOV DI, AX");
+                        salida.AppendLine("    CMP WORD PTR [DI+2], 0");
+                        salida.AppendLine("    JNE __runtime_type_error");
+                        salida.AppendLine("    ADD WORD PTR [DI], " + instruccion.Operando);
+                        salida.AppendLine("    JO __runtime_arithmetic_error");
+                        break;
+                    case "stp":
+                        salida.AppendLine("    MOV AX, 4C00h");
+                        salida.AppendLine("    INT 21h");
+                        break;
+                    default:
+                        throw ErrorLinea(instruccion, "no existe traducción 8088 para " + instruccion.Mnemotecnico);
+                }
+            }
+
+            EmitirRutinas8088(salida);
+            salida.AppendLine("END start");
+            return ExpandirSaltosCondicionales8088(salida.ToString()).TrimEnd();
+        }
+
+        private static string ExpandirSaltosCondicionales8088(string codigo)
+        {
+            var inversas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                { "JE", "JNE" }, { "JZ", "JNZ" }, { "JNE", "JE" }, { "JNZ", "JZ" },
+                { "JG", "JLE" }, { "JGE", "JL" }, { "JL", "JGE" }, { "JLE", "JG" },
+                { "JA", "JBE" }, { "JAE", "JB" }, { "JB", "JAE" }, { "JBE", "JA" },
+                { "JC", "JNC" }, { "JNC", "JC" }, { "JO", "JNO" }, { "JNO", "JO" },
+                { "JS", "JNS" }, { "JNS", "JS" }, { "JP", "JNP" }, { "JNP", "JP" },
+                { "JPE", "JPO" }, { "JPO", "JPE" }
+            };
+            var salida = new StringBuilder();
+            int etiqueta = 0;
+
+            foreach (string linea in codigo.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            {
+                Match coincidencia = Regex.Match(linea,
+                    @"^(\s+)(JE|JZ|JNE|JNZ|JG|JGE|JL|JLE|JA|JAE|JB|JBE|JC|JNC|JO|JNO|JS|JNS|JP|JNP|JPE|JPO|JCXZ)\s+([A-Za-z_][A-Za-z0-9_]*)\s*$",
+                    RegexOptions.IgnoreCase);
+                if (!coincidencia.Success)
+                {
+                    salida.AppendLine(linea);
+                    continue;
+                }
+
+                string prefijo = coincidencia.Groups[1].Value;
+                string operacion = coincidencia.Groups[2].Value.ToUpperInvariant();
+                string destino = coincidencia.Groups[3].Value;
+                string etiquetaCercana = "__short_branch_" + etiqueta.ToString(CultureInfo.InvariantCulture);
+                etiqueta++;
+
+                if (operacion == "JCXZ")
+                {
+                    string etiquetaDestino = etiquetaCercana + "_zero";
+                    salida.AppendLine(prefijo + "JCXZ SHORT " + etiquetaDestino);
+                    salida.AppendLine(prefijo + "JMP SHORT " + etiquetaCercana);
+                    salida.AppendLine(etiquetaDestino + ": JMP " + destino);
+                    salida.AppendLine(etiquetaCercana + ":");
+                    continue;
+                }
+                else
+                {
+                    salida.AppendLine(prefijo + inversas[operacion] + " " + etiquetaCercana);
+                }
+
+                salida.AppendLine(prefijo + "JMP " + destino);
+                salida.AppendLine(etiquetaCercana + ":");
+            }
+
+            return salida.ToString();
+        }
+
+        private static void EmitirPush8088(StringBuilder salida, int tipo, string valor)
+        {
+            EmitirPushRegistros8088(salida, tipo.ToString(CultureInfo.InvariantCulture), valor);
+        }
+
+        private static void EmitirPushRegistros8088(StringBuilder salida, string tipo, string valor)
+        {
+            salida.AppendLine("    CMP WORD PTR evalTop, 1024");
+            salida.AppendLine("    JAE __runtime_stack_error");
+            salida.AppendLine("    MOV BX, WORD PTR evalTop");
+            salida.AppendLine("    MOV WORD PTR [evalStack+BX], " + tipo);
+            salida.AppendLine("    MOV WORD PTR [evalStack+BX+2], " + valor);
+            salida.AppendLine("    ADD WORD PTR evalTop, 4");
+        }
+
+        private static void EmitirPop8088(StringBuilder salida, string valor, string tipo)
+        {
+            salida.AppendLine("    SUB WORD PTR evalTop, 4");
+            salida.AppendLine("    MOV BX, WORD PTR evalTop");
+            salida.AppendLine("    MOV " + valor + ", WORD PTR [evalStack+BX+2]");
+            salida.AppendLine("    MOV " + tipo + ", WORD PTR [evalStack+BX]");
+        }
+
+        private static void EmitirPopBinario8088(StringBuilder salida)
+        {
+            salida.AppendLine("    SUB WORD PTR evalTop, 4");
+            salida.AppendLine("    MOV BX, WORD PTR evalTop");
+            salida.AppendLine("    MOV CX, WORD PTR [evalStack+BX+2]");
+            salida.AppendLine("    MOV SI, WORD PTR [evalStack+BX]");
+            salida.AppendLine("    SUB WORD PTR evalTop, 4");
+            salida.AppendLine("    MOV BX, WORD PTR evalTop");
+            salida.AppendLine("    MOV AX, WORD PTR [evalStack+BX+2]");
+            salida.AppendLine("    MOV DX, WORD PTR [evalStack+BX]");
+        }
+
+        private static void EmitirComparacion8088(StringBuilder salida, string salto, int etiqueta)
+        {
+            EmitirPopBinario8088(salida);
+            EmitirValidacionNumerica8088(salida);
+            string sufijo = etiqueta.ToString(CultureInfo.InvariantCulture);
+            salida.AppendLine("    CMP AX, CX");
+            salida.AppendLine("    MOV AX, 0");
+            salida.AppendLine("    " + salto + " __cmp_true_" + sufijo);
+            salida.AppendLine("    JMP __cmp_done_" + sufijo);
+            salida.AppendLine("__cmp_true_" + sufijo + ":");
+            salida.AppendLine("    INC AX");
+            salida.AppendLine("__cmp_done_" + sufijo + ":");
+            EmitirPushRegistros8088(salida, "3", "AX");
+        }
+
+        private static void EmitirLogico8088(StringBuilder salida, bool esAnd, int etiqueta)
+        {
+            EmitirPopBinario8088(salida);
+            string sufijo = etiqueta.ToString(CultureInfo.InvariantCulture);
+            string nombreTrue = "__logic_true_" + sufijo;
+            string nombreFalse = "__logic_false_" + sufijo;
+            string nombreDone = "__logic_done_" + sufijo;
+
+            if (esAnd)
+            {
+                salida.AppendLine("    CMP AX, 0");
+                salida.AppendLine("    JE " + nombreFalse);
+                salida.AppendLine("    CMP CX, 0");
+                salida.AppendLine("    JNE " + nombreTrue);
+                salida.AppendLine(nombreFalse + ":");
+                salida.AppendLine("    MOV AX, 0");
+                salida.AppendLine("    JMP " + nombreDone);
+                salida.AppendLine(nombreTrue + ":");
+                salida.AppendLine("    MOV AX, 1");
+            }
+            else
+            {
+                salida.AppendLine("    CMP AX, 0");
+                salida.AppendLine("    JNE " + nombreTrue);
+                salida.AppendLine("    CMP CX, 0");
+                salida.AppendLine("    JNE " + nombreTrue);
+                salida.AppendLine("    MOV AX, 0");
+                salida.AppendLine("    JMP " + nombreDone);
+                salida.AppendLine(nombreTrue + ":");
+                salida.AppendLine("    MOV AX, 1");
+            }
+
+            salida.AppendLine(nombreDone + ":");
+            EmitirPushRegistros8088(salida, "3", "AX");
+        }
+
+        private static void EmitirValidacionNumerica8088(StringBuilder salida)
+        {
+            salida.AppendLine("    CMP DX, 0");
+            salida.AppendLine("    JNE __runtime_type_error");
+            salida.AppendLine("    CMP SI, 0");
+            salida.AppendLine("    JNE __runtime_type_error");
+        }
+
+        private static void EmitirRutinas8088(StringBuilder salida)
+        {
+            salida.AppendLine();
+            salida.AppendLine("; Entrada desde teclado DOS: devuelve AX=valor/puntero, DX=tipo (0=numero, 1=cadena)");
+            salida.AppendLine("ReadValue PROC NEAR");
+            salida.AppendLine("    PUSH BX");
+            salida.AppendLine("    PUSH CX");
+            salida.AppendLine("    PUSH SI");
+            salida.AppendLine("    PUSH DI");
+            salida.AppendLine("    PUSH BP");
+            salida.AppendLine("    MOV BYTE PTR inputBuffer+1, 0");
+            salida.AppendLine("    LEA DX, inputBuffer");
+            salida.AppendLine("    MOV AH, 0Ah");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("    XOR BX, BX");
+            salida.AppendLine("    XOR SI, SI");
+            salida.AppendLine("    MOV CL, BYTE PTR inputBuffer+1");
+            salida.AppendLine("    XOR CH, CH");
+            salida.AppendLine("    LEA DI, inputBuffer+2");
+            salida.AppendLine("    JCXZ __read_number");
+            salida.AppendLine("    CMP BYTE PTR [DI], '-'");
+            salida.AppendLine("    JNE __read_value_digit");
+            salida.AppendLine("    MOV SI, 1");
+            salida.AppendLine("    INC DI");
+            salida.AppendLine("    DEC CX");
+            salida.AppendLine("__read_value_digit:");
+            salida.AppendLine("    JCXZ __read_number");
+            salida.AppendLine("    MOV AL, BYTE PTR [DI]");
+            salida.AppendLine("    CMP AL, '0'");
+            salida.AppendLine("    JB __read_string");
+            salida.AppendLine("    CMP AL, '9'");
+            salida.AppendLine("    JA __read_string");
+            salida.AppendLine("    SUB AL, '0'");
+            salida.AppendLine("    XOR AH, AH");
+            salida.AppendLine("    MOV BP, AX");
+            salida.AppendLine("    MOV AX, BX");
+            salida.AppendLine("    MOV DX, 10");
+            salida.AppendLine("    MUL DX");
+            salida.AppendLine("    OR DX, DX");
+            salida.AppendLine("    JNZ __runtime_input_error");
+            salida.AppendLine("    ADD AX, BP");
+            salida.AppendLine("    JC __runtime_input_error");
+            salida.AppendLine("    MOV BX, AX");
+            salida.AppendLine("    INC DI");
+            salida.AppendLine("    DEC CX");
+            salida.AppendLine("    JNZ __read_value_digit");
+            salida.AppendLine("__read_number:");
+            salida.AppendLine("    CMP SI, 0");
+            salida.AppendLine("    JE __read_check_positive");
+            salida.AppendLine("    CMP BX, 32768");
+            salida.AppendLine("    JA __runtime_input_error");
+            salida.AppendLine("    NEG BX");
+            salida.AppendLine("    JMP __read_positive");
+            salida.AppendLine("__read_check_positive:");
+            salida.AppendLine("    CMP BX, 32767");
+            salida.AppendLine("    JA __runtime_input_error");
+            salida.AppendLine("__read_positive:");
+            salida.AppendLine("    MOV AX, BX");
+            salida.AppendLine("    XOR DX, DX");
+            salida.AppendLine("    JMP __read_value_done");
+            salida.AppendLine("__read_string:");
+            salida.AppendLine("    MOV BX, WORD PTR concatTop");
+            salida.AppendLine("    MOV DI, OFFSET concatBuffer");
+            salida.AppendLine("    ADD DI, BX");
+            salida.AppendLine("    MOV BP, DI");
+            salida.AppendLine("    LEA SI, inputBuffer+2");
+            salida.AppendLine("    MOV CL, BYTE PTR inputBuffer+1");
+            salida.AppendLine("    XOR CH, CH");
+            salida.AppendLine("    JCXZ __read_string_end");
+            salida.AppendLine("__read_string_copy:");
+            salida.AppendLine("    CMP BX, 4095");
+            salida.AppendLine("    JAE __runtime_concat_error");
+            salida.AppendLine("    MOV AL, BYTE PTR [SI]");
+            salida.AppendLine("    MOV BYTE PTR [DI], AL");
+            salida.AppendLine("    INC SI");
+            salida.AppendLine("    INC DI");
+            salida.AppendLine("    INC BX");
+            salida.AppendLine("    DEC CX");
+            salida.AppendLine("    JNZ __read_string_copy");
+            salida.AppendLine("__read_string_end:");
+            salida.AppendLine("    CMP BX, 4095");
+            salida.AppendLine("    JAE __runtime_concat_error");
+            salida.AppendLine("    MOV BYTE PTR [DI], 0");
+            salida.AppendLine("    INC BX");
+            salida.AppendLine("    MOV WORD PTR concatTop, BX");
+            salida.AppendLine("    MOV AX, BP");
+            salida.AppendLine("    MOV DX, 1");
+            salida.AppendLine("__read_value_done:");
+            salida.AppendLine("    POP BP");
+            salida.AppendLine("    POP DI");
+            salida.AppendLine("    POP SI");
+            salida.AppendLine("    POP CX");
+            salida.AppendLine("    POP BX");
+            salida.AppendLine("    RET");
+            salida.AppendLine("ReadValue ENDP");
+
+            salida.AppendLine();
+            salida.AppendLine("; Imprime la cadena DS:AX terminada en cero");
+            salida.AppendLine("PrintString PROC NEAR");
+            salida.AppendLine("    PUSH AX");
+            salida.AppendLine("    PUSH DX");
+            salida.AppendLine("    PUSH SI");
+            salida.AppendLine("    MOV SI, AX");
+            salida.AppendLine("__print_string_next:");
+            salida.AppendLine("    LODSB");
+            salida.AppendLine("    CMP AL, 0");
+            salida.AppendLine("    JE __print_string_done");
+            salida.AppendLine("    MOV DL, AL");
+            salida.AppendLine("    MOV AH, 02h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("    JMP __print_string_next");
+            salida.AppendLine("__print_string_done:");
+            salida.AppendLine("    POP SI");
+            salida.AppendLine("    POP DX");
+            salida.AppendLine("    POP AX");
+            salida.AppendLine("    RET");
+            salida.AppendLine("PrintString ENDP");
+
+            salida.AppendLine();
+            salida.AppendLine("; Imprime verdadero/falso y el salto de linea de MOSTRAR");
+            salida.AppendLine("PrintBoolean PROC NEAR");
+            salida.AppendLine("    CMP AX, 0");
+            salida.AppendLine("    JE __print_boolean_false");
+            salida.AppendLine("    MOV AX, OFFSET boolTrue");
+            salida.AppendLine("    JMP __print_boolean_text");
+            salida.AppendLine("__print_boolean_false:");
+            salida.AppendLine("    MOV AX, OFFSET boolFalse");
+            salida.AppendLine("__print_boolean_text:");
+            salida.AppendLine("    CALL PrintString");
+            salida.AppendLine("    RET");
+            salida.AppendLine("PrintBoolean ENDP");
+            salida.AppendLine("PrintNewLine PROC NEAR");
+            salida.AppendLine("    PUSH AX");
+            salida.AppendLine("    PUSH DX");
+            salida.AppendLine("    MOV DL, 0Dh");
+            salida.AppendLine("    MOV AH, 02h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("    MOV DL, 0Ah");
+            salida.AppendLine("    MOV AH, 02h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("    POP DX");
+            salida.AppendLine("    POP AX");
+            salida.AppendLine("    RET");
+            salida.AppendLine("PrintNewLine ENDP");
+
+            salida.AppendLine();
+            salida.AppendLine("; Imprime AX como entero decimal con signo");
+            salida.AppendLine("PrintInt PROC NEAR");
+            salida.AppendLine("    PUSH AX");
+            salida.AppendLine("    PUSH BX");
+            salida.AppendLine("    PUSH CX");
+            salida.AppendLine("    PUSH DX");
+            salida.AppendLine("    XOR CX, CX");
+            salida.AppendLine("    CMP AX, 0");
+            salida.AppendLine("    JGE __print_int_abs");
+            salida.AppendLine("    NEG AX");
+            salida.AppendLine("    PUSH AX");
+            salida.AppendLine("    MOV DL, '-'");
+            salida.AppendLine("    MOV AH, 02h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("    POP AX");
+            salida.AppendLine("__print_int_abs:");
+            salida.AppendLine("    MOV BX, 10");
+            salida.AppendLine("__print_int_divide:");
+            salida.AppendLine("    XOR DX, DX");
+            salida.AppendLine("    DIV BX");
+            salida.AppendLine("    PUSH DX");
+            salida.AppendLine("    INC CX");
+            salida.AppendLine("    CMP AX, 0");
+            salida.AppendLine("    JNE __print_int_divide");
+            salida.AppendLine("__print_int_digit:");
+            salida.AppendLine("    POP DX");
+            salida.AppendLine("    ADD DL, '0'");
+            salida.AppendLine("    MOV AH, 02h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("    DEC CX");
+            salida.AppendLine("    JNZ __print_int_digit");
+            salida.AppendLine("    POP DX");
+            salida.AppendLine("    POP CX");
+            salida.AppendLine("    POP BX");
+            salida.AppendLine("    POP AX");
+            salida.AppendLine("    RET");
+            salida.AppendLine("PrintInt ENDP");
+
+            salida.AppendLine();
+            salida.AppendLine("; Concatena dos cadenas DS:AX y DS:CX en concatBuffer");
+            salida.AppendLine("ConcatStrings PROC NEAR");
+            salida.AppendLine("    PUSH BX");
+            salida.AppendLine("    PUSH SI");
+            salida.AppendLine("    PUSH DI");
+            salida.AppendLine("    PUSH BP");
+            salida.AppendLine("    MOV SI, AX");
+            salida.AppendLine("    MOV BP, CX");
+            salida.AppendLine("    MOV BX, WORD PTR concatTop");
+            salida.AppendLine("    MOV DI, OFFSET concatBuffer");
+            salida.AppendLine("    ADD DI, BX");
+            salida.AppendLine("    MOV DX, DI");
+            salida.AppendLine("__concat_left:");
+            salida.AppendLine("    LODSB");
+            salida.AppendLine("    CMP AL, 0");
+            salida.AppendLine("    JE __concat_right_start");
+            salida.AppendLine("    CMP BX, 4095");
+            salida.AppendLine("    JAE __runtime_concat_error");
+            salida.AppendLine("    MOV BYTE PTR [DI], AL");
+            salida.AppendLine("    INC DI");
+            salida.AppendLine("    INC BX");
+            salida.AppendLine("    JMP __concat_left");
+            salida.AppendLine("__concat_right_start:");
+            salida.AppendLine("    MOV SI, BP");
+            salida.AppendLine("__concat_right:");
+            salida.AppendLine("    LODSB");
+            salida.AppendLine("    CMP AL, 0");
+            salida.AppendLine("    JE __concat_done");
+            salida.AppendLine("    CMP BX, 4095");
+            salida.AppendLine("    JAE __runtime_concat_error");
+            salida.AppendLine("    MOV BYTE PTR [DI], AL");
+            salida.AppendLine("    INC DI");
+            salida.AppendLine("    INC BX");
+            salida.AppendLine("    JMP __concat_right");
+            salida.AppendLine("__concat_done:");
+            salida.AppendLine("    CMP BX, 4095");
+            salida.AppendLine("    JAE __runtime_concat_error");
+            salida.AppendLine("    MOV BYTE PTR [DI], 0");
+            salida.AppendLine("    INC BX");
+            salida.AppendLine("    MOV WORD PTR concatTop, BX");
+            salida.AppendLine("    MOV AX, DX");
+            salida.AppendLine("    POP BP");
+            salida.AppendLine("    POP DI");
+            salida.AppendLine("    POP SI");
+            salida.AppendLine("    POP BX");
+            salida.AppendLine("    RET");
+            salida.AppendLine("ConcatStrings ENDP");
+            salida.AppendLine();
+            salida.AppendLine("__runtime_type_error:");
+            salida.AppendLine("    MOV AX, 4C01h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("__runtime_divide_error:");
+            salida.AppendLine("    MOV AX, 4C02h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("__runtime_input_error:");
+            salida.AppendLine("    MOV AX, 4C03h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("__runtime_concat_error:");
+            salida.AppendLine("    MOV AX, 4C04h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("__runtime_stack_error:");
+            salida.AppendLine("    MOV AX, 4C05h");
+            salida.AppendLine("    INT 21h");
+            salida.AppendLine("__runtime_arithmetic_error:");
+            salida.AppendLine("    MOV AX, 4C06h");
+            salida.AppendLine("    INT 21h");
+        }
+
+        private static string GenerarInstruccionesCompilacion8088()
+        {
+            return "; Ensambla el archivo con TASM/TLINK para crear un .COM ejecutable:" + Environment.NewLine +
+                "TASM PROGRAMA.ASM" + Environment.NewLine +
+                "TLINK /T PROGRAMA.OBJ" + Environment.NewLine +
+                "PROGRAMA.COM" + Environment.NewLine + Environment.NewLine +
+                "; Tambien puedes usar MASM/LINK con el modelo TINY." + Environment.NewLine +
+                "; El codigo maquina final lo produce el ensamblador/linker 8088;" + Environment.NewLine;
+        }
+
+        private static string NombreConstante(int indice)
+        {
+            return "KVG_C" + indice.ToString("D4", CultureInfo.InvariantCulture);
+        }
+
+        private static string NombreVariable8088(int indice)
+        {
+            return "KVG_V" + indice.ToString("D4", CultureInfo.InvariantCulture);
+        }
+
+        private static string BytesDecimal(IEnumerable<byte> bytes)
+        {
+            string resultado = string.Join(", ", bytes.Select(valor => valor.ToString(CultureInfo.InvariantCulture)));
+            return resultado.Length == 0 ? "0" : resultado;
+        }
+
+        private static string ObtenerLiteralEntero8088(string literal)
+        {
+            if (literal.Equals("verdadero", StringComparison.OrdinalIgnoreCase) ||
+                literal.Equals("true", StringComparison.OrdinalIgnoreCase))
+                return "1";
+            if (literal.Equals("falso", StringComparison.OrdinalIgnoreCase) ||
+                literal.Equals("false", StringComparison.OrdinalIgnoreCase))
+                return "0";
+
+            short valor;
+            if (!short.TryParse(literal, NumberStyles.Integer, CultureInfo.InvariantCulture, out valor))
+                throw new FormatException("El backend Intel 8088 admite enteros con signo de 16 bits; no puede representar la constante «" + literal + "».");
+            return valor.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static int ObtenerIndiceConstante(string literal, IList<Constante> constantes)
+        {
+            for (int indice = 0; indice < constantes.Count; indice++)
+            {
+                if (string.Equals(constantes[indice].Literal, literal, StringComparison.Ordinal))
+                    return indice;
+            }
+            throw new FormatException("No se encontró la constante de Código P «" + literal + "».");
+        }
+
+        private static string DecodificarCadena(string literal)
+        {
+            return literal.Replace("\\'", "'").Replace("\\\"", "\"").Replace("\\n", "\r\n");
+        }
+
         private static string GenerarEnsamblador(
             IList<InstruccionP> instrucciones,
             IList<string> variables,
@@ -264,126 +956,6 @@ namespace AnalizadorLexico
             }
 
             return salida.ToString().TrimEnd();
-        }
-
-        private static string GenerarCodigoMaquina(
-            IList<InstruccionP> instrucciones,
-            IList<string> variables,
-            IList<Constante> constantes,
-            IDictionary<string, int> indicesVariables,
-            IDictionary<string, int> indicesConstantes,
-            IDictionary<string, int> direccionesEtiquetas)
-        {
-            var salida = new StringBuilder();
-            var codigo = new List<byte>();
-            salida.AppendLine("; Código máquina: bytecode KaViGex VM de 16 bits (no es código nativo x86/ARM).");
-            salida.AppendLine("; Operandos uint16 little-endian. Saltos dirigidos a offsets de CODE.");
-            salida.AppendLine("CODE (offset | bytes | instrucción)");
-
-            int direccion = 0;
-            foreach (InstruccionP instruccion in instrucciones)
-            {
-                if (instruccion.EsEtiqueta)
-                {
-                    salida.AppendFormat(CultureInfo.InvariantCulture, "{0:X4} <{1}>:{2}",
-                        direccion, instruccion.Operando, Environment.NewLine);
-                    continue;
-                }
-
-                var bytesInstruccion = new List<byte> { instruccion.CodigoOperacion };
-                codigo.Add(instruccion.CodigoOperacion);
-                string detalle = ObtenerDetalleMaquina(instruccion, indicesVariables,
-                    indicesConstantes, direccionesEtiquetas);
-
-                if (instruccion.TipoOperando != TipoOperando.Ninguno)
-                {
-                    int operando = ObtenerValorOperando(instruccion, indicesVariables,
-                        indicesConstantes, direccionesEtiquetas);
-                    byte bajo = (byte)(operando & 0xFF);
-                    byte alto = (byte)((operando >> 8) & 0xFF);
-                    bytesInstruccion.Add(bajo);
-                    bytesInstruccion.Add(alto);
-                    codigo.Add(bajo);
-                    codigo.Add(alto);
-                }
-
-                salida.AppendFormat(CultureInfo.InvariantCulture, "{0:X4}: {1,-8} {2}{3}",
-                    direccion, BytesAHex(bytesInstruccion), instruccion.MnemotecnicoEnsamblador + detalle,
-                    Environment.NewLine);
-                direccion += bytesInstruccion.Count;
-            }
-
-            salida.AppendLine("POOL DE CONSTANTES (registros: tipo:uint8, longitud:uint16 LE, datos UTF-8)");
-            int offsetDatos = codigo.Count;
-            foreach (Constante constante in constantes)
-            {
-                byte[] registro = new byte[3 + constante.Datos.Length];
-                registro[0] = constante.Tipo;
-                registro[1] = (byte)(constante.Datos.Length & 0xFF);
-                registro[2] = (byte)((constante.Datos.Length >> 8) & 0xFF);
-                Buffer.BlockCopy(constante.Datos, 0, registro, 3, constante.Datos.Length);
-                if (offsetDatos + registro.Length > ushort.MaxValue + 1)
-                    throw new FormatException("El código objeto excede el espacio direccionable de 16 bits.");
-                salida.AppendFormat(CultureInfo.InvariantCulture, "{0:X4}: {1,-32} ; CONST {2}{3}",
-                    offsetDatos, BytesAHex(registro), constante.Literal, Environment.NewLine);
-                offsetDatos += registro.Length;
-            }
-
-            salida.AppendLine("VARIABLES (slots de 16 bits, inicializados en cero)");
-            for (int i = 0; i < variables.Count; i++)
-            {
-                if (offsetDatos + 2 > ushort.MaxValue + 1)
-                    throw new FormatException("El código objeto excede el espacio direccionable de 16 bits.");
-                salida.AppendFormat(CultureInfo.InvariantCulture, "{0:X4}: 00 00 ; VAR[{1:X4}] {2}{3}",
-                    offsetDatos, i, variables[i], Environment.NewLine);
-                offsetDatos += 2;
-            }
-
-            if (codigo.Count == 0)
-                throw new FormatException("El Código P no generó bytes de instrucciones.");
-
-            return salida.ToString().TrimEnd();
-        }
-
-        private static int ObtenerValorOperando(
-            InstruccionP instruccion,
-            IDictionary<string, int> indicesVariables,
-            IDictionary<string, int> indicesConstantes,
-            IDictionary<string, int> direccionesEtiquetas)
-        {
-            switch (instruccion.TipoOperando)
-            {
-                case TipoOperando.Variable: return indicesVariables[instruccion.Operando];
-                case TipoOperando.Constante: return indicesConstantes[instruccion.Operando];
-                case TipoOperando.Etiqueta: return direccionesEtiquetas[instruccion.Operando];
-                case TipoOperando.Inmediato:
-                    return unchecked((ushort)short.Parse(instruccion.Operando, CultureInfo.InvariantCulture));
-                default: return 0;
-            }
-        }
-
-        private static string ObtenerDetalleMaquina(
-            InstruccionP instruccion,
-            IDictionary<string, int> indicesVariables,
-            IDictionary<string, int> indicesConstantes,
-            IDictionary<string, int> direccionesEtiquetas)
-        {
-            switch (instruccion.TipoOperando)
-            {
-                case TipoOperando.Variable:
-                    return string.Format(CultureInfo.InvariantCulture, " {0:X4} ; {1}",
-                        indicesVariables[instruccion.Operando], instruccion.Operando);
-                case TipoOperando.Constante:
-                    return string.Format(CultureInfo.InvariantCulture, " {0:X4} ; {1}",
-                        indicesConstantes[instruccion.Operando], instruccion.Operando);
-                case TipoOperando.Etiqueta:
-                    return string.Format(CultureInfo.InvariantCulture, " {0:X4} ; {1}",
-                        direccionesEtiquetas[instruccion.Operando], instruccion.Operando);
-                case TipoOperando.Inmediato:
-                    return " " + instruccion.Operando;
-                default:
-                    return string.Empty;
-            }
         }
 
         private static int ObtenerIndice(string nombre, IList<string> valores, IDictionary<string, int> indices)
@@ -482,11 +1054,6 @@ namespace AnalizadorLexico
             }
 
             return linea;
-        }
-
-        private static string BytesAHex(IEnumerable<byte> bytes)
-        {
-            return string.Join(" ", bytes.Select(byteValor => byteValor.ToString("X2", CultureInfo.InvariantCulture)));
         }
 
         private static FormatException ErrorLinea(InstruccionP instruccion, string mensaje)

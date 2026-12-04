@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using System.Drawing;
 using System.Threading;
@@ -14,6 +15,7 @@ namespace AnalizadorLexico
         private readonly RichTextBox rtEnsamblador;
         private readonly RichTextBox rtCodigoMaquina;
         private readonly Button btnEjecutar;
+        private string codigoEnsambladorVirtual = string.Empty;
 
         public CodigoObjeto()
         {
@@ -37,11 +39,11 @@ namespace AnalizadorLexico
             rtEnsamblador = CrearPanelCodigo(
                 contenedor,
                 0,
-                "Ensamblador virtual (KaViGex VM)");
+                "Ensamblador Intel 8088 (DOS .COM)");
             rtCodigoMaquina = CrearPanelCodigo(
                 contenedor,
                 1,
-                "Código máquina (bytecode hexadecimal)");
+                "Ensamblado y ejecución en DOSBox");
 
             var barraAcciones = new FlowLayoutPanel
             {
@@ -49,13 +51,21 @@ namespace AnalizadorLexico
                 FlowDirection = FlowDirection.RightToLeft,
                 Padding = new Padding(0, 7, 0, 0)
             };
+            var btnGuardarEnsamblador = new Button
+            {
+                AutoSize = true,
+                Text = "Guardar ASM 8088",
+                UseVisualStyleBackColor = true
+            };
+            btnGuardarEnsamblador.Click += btnGuardarEnsamblador_Click;
             btnEjecutar = new Button
             {
                 AutoSize = true,
-                Text = "Ejecutar ensamblador",
+                Text = "Simular en VM KaViGex",
                 UseVisualStyleBackColor = true
             };
             btnEjecutar.Click += btnEjecutar_Click;
+            barraAcciones.Controls.Add(btnGuardarEnsamblador);
             barraAcciones.Controls.Add(btnEjecutar);
             contenedor.Controls.Add(barraAcciones, 0, 1);
             contenedor.SetColumnSpan(barraAcciones, 2);
@@ -68,12 +78,47 @@ namespace AnalizadorLexico
             ResultadoCodigoObjeto resultado = new GeneradorCodigoObjeto().Generar(codigoP);
             rtEnsamblador.Text = resultado.CodigoEnsamblador;
             rtCodigoMaquina.Text = resultado.CodigoMaquina;
+            codigoEnsambladorVirtual = resultado.CodigoEnsambladorVirtual;
         }
 
         private void btnEjecutar_Click(object sender, System.EventArgs e)
         {
-            using (var formulario = new EjecucionCodigoObjeto(rtEnsamblador.Text))
+            using (var formulario = new EjecucionCodigoObjeto(codigoEnsambladorVirtual))
                 formulario.ShowDialog(this);
+        }
+
+        private void btnGuardarEnsamblador_Click(object sender, System.EventArgs e)
+        {
+            using (var dialogo = new SaveFileDialog
+            {
+                Title = "Guardar ensamblador Intel 8088",
+                Filter = "Ensamblador 8088 (*.asm)|*.asm|Todos los archivos (*.*)|*.*",
+                FileName = "PROGRAMA.ASM",
+                DefaultExt = "asm",
+                AddExtension = true
+            })
+            {
+                if (dialogo.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                try
+                {
+                    File.WriteAllText(dialogo.FileName, rtEnsamblador.Text, Encoding.GetEncoding(437));
+                    MessageBox.Show(
+                        "Se guardó el fuente 8088. Puedes ensamblarlo con TASM/TLINK o MASM/LINK.",
+                        "Ensamblador guardado",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                catch (IOException ex)
+                {
+                    MessageBox.Show(ex.Message, "No se pudo guardar el ensamblador", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    MessageBox.Show(ex.Message, "No se pudo guardar el ensamblador", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
         }
 
         private RichTextBox CrearPanelCodigo(TableLayoutPanel contenedor, int columna, string titulo)
@@ -122,7 +167,7 @@ namespace AnalizadorLexico
         public EjecucionCodigoObjeto(string codigo)
         {
             codigoEnsamblador = codigo ?? string.Empty;
-            Text = "Ejecución - KaViGex VM";
+            Text = "Simulación del Código P - VM KaViGex";
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(700, 500);
             Size = new Size(900, 620);
@@ -143,7 +188,7 @@ namespace AnalizadorLexico
             var instrucciones = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = "La salida aparece en tiempo real. Cuando el programa solicite un dato, escríbelo y presiona Enter.",
+                Text = "Simulación didáctica del Código P (no ejecuta el ensamblador 8088). Escribe cada dato cuando se solicite.",
                 TextAlign = ContentAlignment.MiddleLeft
             };
             layout.Controls.Add(instrucciones, 0, 0);
