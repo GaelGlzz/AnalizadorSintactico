@@ -10,17 +10,18 @@ namespace AnalizadorSintactico
     internal class GeneradorOptimizacion
     {
         public ResultadoOptimizacion Optimizar(string codigoFuente, string codigoP, string triplos,
-            string cuadruplos, string prefija, string postfija, string infija)
+            string cuadruplos, string prefija, string postfija, string infija,
+            IList<string> logsFuncionesInline = null)
         {
             var variablesMuertas = ObtenerVariablesMuertas(codigoFuente);
             var asignacionesPropias = ObtenerAsignacionesPropias(codigoFuente);
             var inicializacionesMuertas = ObtenerInicializacionesMuertas(codigoFuente);
-            var logsP = new List<string>();
-            var logsTriplos = new List<string>();
-            var logsCuadruplos = new List<string>();
-            var logsPrefija = new List<string>();
-            var logsPostfija = new List<string>();
-            var logsInfija = new List<string>();
+            var logsP = CrearLogsFuncion(logsFuncionesInline);
+            var logsTriplos = CrearLogsFuncion(logsFuncionesInline);
+            var logsCuadruplos = CrearLogsFuncion(logsFuncionesInline);
+            var logsPrefija = CrearLogsFuncion(logsFuncionesInline);
+            var logsPostfija = CrearLogsFuncion(logsFuncionesInline);
+            var logsInfija = CrearLogsFuncion(logsFuncionesInline);
 
             return new ResultadoOptimizacion(
                 OptimizarCodigoP(codigoP, variablesMuertas, asignacionesPropias, inicializacionesMuertas, logsP),
@@ -322,7 +323,271 @@ namespace AnalizadorSintactico
                 salida.Add(lineas[i]);
             }
 
-            return OptimizarMirilla(salida);
+            return OptimizarBuclesCodigoP(salida, logs);
+        }
+
+        private static string OptimizarBuclesCodigoP(List<string> lineas, List<string> logs)
+        {
+            bool huboCambio;
+            do
+            {
+                huboCambio = false;
+                foreach (var bucle in ObtenerBuclesRepetir(lineas))
+                {
+                    var asignaciones = ObtenerAsignacionesCodigoP(lineas, bucle.Inicio + 1, bucle.Fin - 1);
+                    var variablesEscritas = ObtenerVariablesEscritasCodigoP(lineas, bucle.Inicio + 1, bucle.Fin - 1);
+
+                    foreach (var asignacion in asignaciones)
+                    {
+                        int cantidadEscriturasDestino;
+                        if (!variablesEscritas.TryGetValue(asignacion.Destino, out cantidadEscriturasDestino) ||
+                            cantidadEscriturasDestino != 1 ||
+                            asignacion.Lecturas.Any(variablesEscritas.ContainsKey) ||
+                            HayLecturaAntesDeAsignacion(lineas, bucle.Inicio + 1, asignacion.Inicio,
+                                asignacion.Destino))
+                            continue;
+
+                        string fragmento = string.Join(" ", lineas.Skip(asignacion.Inicio)
+                            .Take(asignacion.Fin - asignacion.Inicio + 1)
+                            .Select(linea => linea.Trim()).ToArray());
+                        int posicionEtiqueta = lineas.FindIndex(linea => Regex.IsMatch(linea.Trim(),
+                            @"^lab\s+" + Regex.Escape(bucle.Etiqueta) + @"$", RegexOptions.IgnoreCase));
+                        if (posicionEtiqueta < 0)
+                            continue;
+
+                        lineas.RemoveRange(asignacion.Inicio, asignacion.Fin - asignacion.Inicio + 1);
+                        if (asignacion.Inicio < posicionEtiqueta)
+                            posicionEtiqueta -= asignacion.Fin - asignacion.Inicio + 1;
+                        lineas.InsertRange(posicionEtiqueta, asignacion.Instrucciones);
+                        logs.Add(string.Format(
+                            "Línea Código P {0}: «{1}» -> Bucles: movimiento de cálculo invariante fuera de REPETIR ({2}).",
+                            asignacion.Inicio + 1, fragmento, asignacion.Destino));
+                        huboCambio = true;
+                        break;
+                    }
+
+                    if (huboCambio)
+                        break;
+                }
+            }
+            while (huboCambio);
+
+            return OptimizarMirillaCodigoP(lineas, logs);
+        }
+
+        private static List<BucleCodigoP> ObtenerBuclesRepetir(IList<string> lineas)
+        {
+            var bucles = new List<BucleCodigoP>();
+            for (int inicio = 0; inicio < lineas.Count; inicio++)
+            {
+                var etiqueta = Regex.Match(lineas[inicio].Trim(), @"^lab\s+(\w+)$", RegexOptions.IgnoreCase);
+                if (!etiqueta.Success)
+                    continue;
+
+                int fin = -1;
+                bool contieneControlInterno = false;
+                for (int indice = inicio + 1; indice < lineas.Count; indice++)
+                {
+                    string instruccion = lineas[indice].Trim();
+                    var salto = Regex.Match(instruccion, @"^(fjp|ujp)\s+(\w+)$", RegexOptions.IgnoreCase);
+                    if (salto.Success && string.Equals(salto.Groups[2].Value, etiqueta.Groups[1].Value,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (salto.Groups[1].Value.Equals("fjp", StringComparison.OrdinalIgnoreCase))
+                            fin = indice;
+                        break;
+                    }
+
+                    if (Regex.IsMatch(instruccion, @"^(lab|fjp|ujp)\b", RegexOptions.IgnoreCase))
+                        contieneControlInterno = true;
+                }
+
+                if (fin >= 0 && !contieneControlInterno)
+                    bucles.Add(new BucleCodigoP(inicio, fin, etiqueta.Groups[1].Value));
+            }
+
+            return bucles;
+        }
+
+        private static List<AsignacionCodigoP> ObtenerAsignacionesCodigoP(IList<string> lineas, int inicio, int fin)
+        {
+            var asignaciones = new List<AsignacionCodigoP>();
+            for (int indice = inicio; indice <= fin; indice++)
+            {
+                var destino = Regex.Match(lineas[indice].Trim(), @"^lda\s+([A-Za-z_][A-Za-z0-9_]*)$",
+                    RegexOptions.IgnoreCase);
+                if (!destino.Success)
+                    continue;
+
+                var instrucciones = new List<string> { lineas[indice] };
+                var lecturas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int profundidadPila = 0;
+                int operaciones = 0;
+                bool expresionPura = true;
+                int almacen = -1;
+
+                for (int cursor = indice + 1; cursor <= fin; cursor++)
+                {
+                    string instruccion = lineas[cursor].Trim();
+                    if (Regex.IsMatch(instruccion, @"^sto$", RegexOptions.IgnoreCase))
+                    {
+                        almacen = cursor;
+                        instrucciones.Add(lineas[cursor]);
+                        break;
+                    }
+
+                    var carga = Regex.Match(instruccion, @"^(lod|ldc)\s+(.+)$", RegexOptions.IgnoreCase);
+                    if (carga.Success)
+                    {
+                        profundidadPila++;
+                        if (carga.Groups[1].Value.Equals("lod", StringComparison.OrdinalIgnoreCase))
+                            lecturas.Add(carga.Groups[2].Value);
+                        instrucciones.Add(lineas[cursor]);
+                        continue;
+                    }
+
+                    if (Regex.IsMatch(instruccion, @"^(adi|sbi|mli)$", RegexOptions.IgnoreCase) &&
+                        profundidadPila >= 2)
+                    {
+                        profundidadPila--;
+                        operaciones++;
+                        instrucciones.Add(lineas[cursor]);
+                        continue;
+                    }
+
+                    expresionPura = false;
+                    break;
+                }
+
+                if (almacen >= 0 && expresionPura && operaciones > 0 && profundidadPila == 1)
+                {
+                    asignaciones.Add(new AsignacionCodigoP(indice, almacen, destino.Groups[1].Value,
+                        instrucciones, lecturas));
+                    indice = almacen;
+                }
+            }
+
+            return asignaciones;
+        }
+
+        private static Dictionary<string, int> ObtenerVariablesEscritasCodigoP(IList<string> lineas, int inicio, int fin)
+        {
+            var variables = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int indice = inicio; indice <= fin; indice++)
+            {
+                var destino = Regex.Match(lineas[indice].Trim(), @"^lda\s+([A-Za-z_][A-Za-z0-9_]*)$",
+                    RegexOptions.IgnoreCase);
+                if (!destino.Success)
+                    continue;
+
+                for (int cursor = indice + 1; cursor <= fin; cursor++)
+                {
+                    string instruccion = lineas[cursor].Trim();
+                    if (Regex.IsMatch(instruccion, @"^sto$", RegexOptions.IgnoreCase))
+                    {
+                        string variable = destino.Groups[1].Value;
+                        int cantidad;
+                        variables.TryGetValue(variable, out cantidad);
+                        variables[variable] = cantidad + 1;
+                        indice = cursor;
+                        break;
+                    }
+
+                    if (Regex.IsMatch(instruccion, @"^(lda|lab|fjp|ujp)\b", RegexOptions.IgnoreCase))
+                        break;
+                }
+            }
+
+            return variables;
+        }
+
+        private static bool HayLecturaAntesDeAsignacion(IList<string> lineas, int inicio, int fin, string variable)
+        {
+            string patron = @"^lod\s+" + Regex.Escape(variable) + @"$";
+            for (int indice = inicio; indice < fin; indice++)
+            {
+                if (Regex.IsMatch(lineas[indice].Trim(), patron, RegexOptions.IgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static string OptimizarMirillaCodigoP(List<string> lineas, List<string> logs)
+        {
+            bool huboCambio;
+            do
+            {
+                huboCambio = false;
+                for (int indice = 0; indice < lineas.Count; indice++)
+                {
+                    if (indice + 2 < lineas.Count)
+                    {
+                        var primero = Regex.Match(lineas[indice].Trim(), @"^ldc\s+(-?\d+)$", RegexOptions.IgnoreCase);
+                        var segundo = Regex.Match(lineas[indice + 1].Trim(), @"^ldc\s+(-?\d+)$", RegexOptions.IgnoreCase);
+                        string operacion = lineas[indice + 2].Trim();
+                        int izquierdo;
+                        int derecho;
+                        if (primero.Success && segundo.Success &&
+                            int.TryParse(primero.Groups[1].Value, out izquierdo) &&
+                            int.TryParse(segundo.Groups[1].Value, out derecho) &&
+                            (operacion.Equals("adi", StringComparison.OrdinalIgnoreCase) ||
+                             operacion.Equals("sbi", StringComparison.OrdinalIgnoreCase) ||
+                             operacion.Equals("mli", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            long resultado = operacion.Equals("adi", StringComparison.OrdinalIgnoreCase)
+                                ? (long)izquierdo + derecho
+                                : operacion.Equals("sbi", StringComparison.OrdinalIgnoreCase)
+                                    ? (long)izquierdo - derecho
+                                    : (long)izquierdo * derecho;
+                            if (resultado >= int.MinValue && resultado <= int.MaxValue)
+                            {
+                                string fragmento = string.Join(" ", lineas.Skip(indice).Take(3)
+                                    .Select(linea => linea.Trim()).ToArray());
+                                lineas[indice] = "ldc " + resultado;
+                                lineas.RemoveRange(indice + 1, 2);
+                                logs.Add(string.Format(
+                                    "Línea Código P {0}: «{1}» -> Mirilla: plegado de constantes (ldc {2}).",
+                                    indice + 1, fragmento, resultado));
+                                huboCambio = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (indice + 1 >= lineas.Count)
+                        continue;
+
+                    var salto = Regex.Match(lineas[indice].Trim(), @"^ujp\s+(\w+)$", RegexOptions.IgnoreCase);
+                    var etiquetaSiguiente = Regex.Match(lineas[indice + 1].Trim(), @"^lab\s+(\w+)$", RegexOptions.IgnoreCase);
+                    if (salto.Success && etiquetaSiguiente.Success &&
+                        string.Equals(salto.Groups[1].Value, etiquetaSiguiente.Groups[1].Value,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        logs.Add(string.Format(
+                            "Línea Código P {0}: «ujp {1}» -> Mirilla: eliminación de salto incondicional a la etiqueta siguiente.",
+                            indice + 1, salto.Groups[1].Value));
+                        lineas.RemoveAt(indice);
+                        huboCambio = true;
+                        break;
+                    }
+
+                    var etiquetaActual = Regex.Match(lineas[indice].Trim(), @"^lab\s+(\w+)$", RegexOptions.IgnoreCase);
+                    if (etiquetaActual.Success && etiquetaSiguiente.Success &&
+                        string.Equals(etiquetaActual.Groups[1].Value, etiquetaSiguiente.Groups[1].Value,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        logs.Add(string.Format("Línea Código P {0}: «{1}» -> Mirilla: etiqueta duplicada eliminada.",
+                            indice + 2, lineas[indice + 1].Trim()));
+                        lineas.RemoveAt(indice + 1);
+                        huboCambio = true;
+                        break;
+                    }
+                }
+            }
+            while (huboCambio);
+
+            return OptimizarMirilla(lineas);
         }
 
         private static int EncontrarFinAlmacenamientoPuro(IList<string> lineas, int inicio)
@@ -518,6 +783,13 @@ namespace AnalizadorSintactico
             return "[" + string.Join(", ", pila.Reverse().ToArray()) + "]";
         }
 
+        private static List<string> CrearLogsFuncion(IList<string> logsFuncionesInline)
+        {
+            return logsFuncionesInline == null
+                ? new List<string>()
+                : new List<string>(logsFuncionesInline);
+        }
+
         private sealed class BloqueSi
         {
             public BloqueSi(string condicion, List<string> cuerpo)
@@ -528,6 +800,39 @@ namespace AnalizadorSintactico
 
             public string Condicion { get; private set; }
             public List<string> Cuerpo { get; private set; }
+        }
+
+        private sealed class BucleCodigoP
+        {
+            public BucleCodigoP(int inicio, int fin, string etiqueta)
+            {
+                Inicio = inicio;
+                Fin = fin;
+                Etiqueta = etiqueta;
+            }
+
+            public int Inicio { get; private set; }
+            public int Fin { get; private set; }
+            public string Etiqueta { get; private set; }
+        }
+
+        private sealed class AsignacionCodigoP
+        {
+            public AsignacionCodigoP(int inicio, int fin, string destino, List<string> instrucciones,
+                HashSet<string> lecturas)
+            {
+                Inicio = inicio;
+                Fin = fin;
+                Destino = destino;
+                Instrucciones = instrucciones;
+                Lecturas = lecturas;
+            }
+
+            public int Inicio { get; private set; }
+            public int Fin { get; private set; }
+            public string Destino { get; private set; }
+            public List<string> Instrucciones { get; private set; }
+            public HashSet<string> Lecturas { get; private set; }
         }
 
         private enum TipoNotacion

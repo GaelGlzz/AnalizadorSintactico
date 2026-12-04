@@ -747,6 +747,8 @@ namespace AnalizadorLexico
                 return null;
 
             expresion = expresion.Trim();
+            while (TieneParentesisExterno(expresion))
+                expresion = expresion.Substring(1, expresion.Length - 2).Trim();
 
             // Cadena
             if (expresion.StartsWith("'") &&
@@ -2265,5 +2267,26 @@ namespace AnalizadorLexico
         }
 
         #endregion
+
+        private static bool TieneParentesisExterno(string expresion)
+        {
+            if (string.IsNullOrEmpty(expresion) || expresion[0] != '(' || expresion[expresion.Length - 1] != ')')
+                return false;
+
+            int profundidad = 0;
+            for (int indice = 0; indice < expresion.Length; indice++)
+            {
+                if (expresion[indice] == '(')
+                    profundidad++;
+                else if (expresion[indice] == ')')
+                {
+                    profundidad--;
+                    if (profundidad == 0 && indice < expresion.Length - 1)
+                        return false;
+                }
+            }
+
+            return profundidad == 0;
+        }
     }
-} 
+}

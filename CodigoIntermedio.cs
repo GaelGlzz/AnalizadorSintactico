@@ -10,6 +10,7 @@ namespace AnalizadorLexico
     public partial class CodigoIntermedio : Form
     {
         private string codigoFuenteActual = string.Empty;
+        private readonly List<string> logsFuncionesInline = new List<string>();
         private readonly string[] codigoIntermedioOriginal = new string[6];
 
         public CodigoIntermedio()
@@ -29,7 +30,8 @@ namespace AnalizadorLexico
             codigoIntermedioOriginal[0] = codigoIntermedio;
             rtCodigoP.Text = Costo.NumerarLineas(codigoIntermedio);
             var fuente = string.IsNullOrWhiteSpace(codigoFuente) ? codigoIntermedio : codigoFuente;
-            var textoFuente = NormalizarFuente(fuente);
+            logsFuncionesInline.Clear();
+            var textoFuente = ProcesadorFunciones.ExpandirFunciones(NormalizarFuente(fuente), logsFuncionesInline);
             codigoFuenteActual = textoFuente;
 
             var triplos = GenerarTriplosDesdeFuente(textoFuente);
@@ -102,7 +104,8 @@ namespace AnalizadorLexico
                 codigoIntermedioOriginal[2],
                 codigoIntermedioOriginal[3],
                 codigoIntermedioOriginal[4],
-                codigoIntermedioOriginal[5]);
+                codigoIntermedioOriginal[5],
+                logsFuncionesInline);
 
             var formulario = new Optimizacion();
             formulario.CargarResultados(resultado, codigoIntermedioOriginal[0], codigoIntermedioOriginal[1],

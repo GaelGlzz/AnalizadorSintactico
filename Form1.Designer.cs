@@ -62,6 +62,7 @@ namespace AnalizadorLexico
             this.pictureBox1 = new System.Windows.Forms.PictureBox();
             this.rtCIntermedio = new System.Windows.Forms.RichTextBox();
             this.btnGenerarIntermedio = new System.Windows.Forms.Button();
+            this.btnGenerarObjeto = new System.Windows.Forms.Button();
             this.groupBox1.SuspendLayout();
             this.groupBox2.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.dgvErrores)).BeginInit();
@@ -537,7 +538,7 @@ namespace AnalizadorLexico
             // btnCodigoIntermedio
             // 
             this.btnCodigoIntermedio.Enabled = false;
-            this.btnCodigoIntermedio.Location = new System.Drawing.Point(938, 161);
+            this.btnCodigoIntermedio.Location = new System.Drawing.Point(938, 96);
             this.btnCodigoIntermedio.Name = "btnCodigoIntermedio";
             this.btnCodigoIntermedio.Size = new System.Drawing.Size(243, 60);
             this.btnCodigoIntermedio.TabIndex = 8;
@@ -548,7 +549,7 @@ namespace AnalizadorLexico
             // btnVerIntermedio
             // 
             this.btnVerIntermedio.Enabled = false;
-            this.btnVerIntermedio.Location = new System.Drawing.Point(938, 227);
+            this.btnVerIntermedio.Location = new System.Drawing.Point(938, 162);
             this.btnVerIntermedio.Name = "btnVerIntermedio";
             this.btnVerIntermedio.Size = new System.Drawing.Size(243, 74);
             this.btnVerIntermedio.TabIndex = 9;
@@ -585,6 +586,16 @@ namespace AnalizadorLexico
             this.btnGenerarIntermedio.UseVisualStyleBackColor = true;
             this.btnGenerarIntermedio.Visible = false;
             // 
+            // btnGenerarObjeto
+            // 
+            this.btnGenerarObjeto.Enabled = false;
+            this.btnGenerarObjeto.Location = new System.Drawing.Point(938, 242);
+            this.btnGenerarObjeto.Name = "btnGenerarObjeto";
+            this.btnGenerarObjeto.Size = new System.Drawing.Size(243, 60);
+            this.btnGenerarObjeto.TabIndex = 12;
+            this.btnGenerarObjeto.Text = "Generar código objeto";
+            this.btnGenerarObjeto.UseVisualStyleBackColor = true;
+            // 
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -592,6 +603,7 @@ namespace AnalizadorLexico
             this.AutoScroll = true;
             this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(244)))), ((int)(((byte)(244)))), ((int)(((byte)(248)))));
             this.ClientSize = new System.Drawing.Size(1252, 690);
+            this.Controls.Add(this.btnGenerarObjeto);
             this.Controls.Add(this.btnGenerarIntermedio);
             this.Controls.Add(this.rtCIntermedio);
             this.Controls.Add(this.btnVerIntermedio);
@@ -669,5 +681,6 @@ namespace AnalizadorLexico
         private System.Windows.Forms.DataGridViewTextBoxColumn Bytes;
         private System.Windows.Forms.RichTextBox rtCIntermedio;
         private System.Windows.Forms.Button btnGenerarIntermedio;
+        private System.Windows.Forms.Button btnGenerarObjeto;
     }
 }

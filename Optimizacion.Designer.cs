@@ -30,47 +30,47 @@
         {
             this.tabIntermedio = new System.Windows.Forms.TabControl();
             this.tabCodigoP = new System.Windows.Forms.TabPage();
+            this.label11 = new System.Windows.Forms.Label();
+            this.rtPCosto = new System.Windows.Forms.RichTextBox();
             this.label5 = new System.Windows.Forms.Label();
             this.rtLogsP = new System.Windows.Forms.RichTextBox();
             this.label1 = new System.Windows.Forms.Label();
             this.rtCodigoPOpt = new System.Windows.Forms.RichTextBox();
             this.tabTriplos = new System.Windows.Forms.TabPage();
+            this.label12 = new System.Windows.Forms.Label();
+            this.rtTCosto = new System.Windows.Forms.RichTextBox();
             this.label6 = new System.Windows.Forms.Label();
             this.rtLogsT = new System.Windows.Forms.RichTextBox();
             this.rtTresDireccionesTriplosOpt = new System.Windows.Forms.RichTextBox();
             this.label2 = new System.Windows.Forms.Label();
             this.tabCuadruplos = new System.Windows.Forms.TabPage();
+            this.label13 = new System.Windows.Forms.Label();
+            this.rtCCosto = new System.Windows.Forms.RichTextBox();
             this.label7 = new System.Windows.Forms.Label();
             this.rtLogsC = new System.Windows.Forms.RichTextBox();
             this.lblTresDireccionesCuadruplos = new System.Windows.Forms.Label();
             this.rtTresDireccionesCuadruplosOpt = new System.Windows.Forms.RichTextBox();
             this.tabPrefija = new System.Windows.Forms.TabPage();
+            this.label14 = new System.Windows.Forms.Label();
+            this.rtPreCosto = new System.Windows.Forms.RichTextBox();
             this.label8 = new System.Windows.Forms.Label();
             this.rtLogsPre = new System.Windows.Forms.RichTextBox();
             this.lblPrefijaResultado = new System.Windows.Forms.Label();
             this.rtPrefijaOpt = new System.Windows.Forms.RichTextBox();
             this.tabPostfija = new System.Windows.Forms.TabPage();
+            this.label15 = new System.Windows.Forms.Label();
+            this.rtPosCosto = new System.Windows.Forms.RichTextBox();
             this.label9 = new System.Windows.Forms.Label();
             this.rtLogsPost = new System.Windows.Forms.RichTextBox();
             this.label3 = new System.Windows.Forms.Label();
             this.rtPostfijaOpt = new System.Windows.Forms.RichTextBox();
             this.tabInfija = new System.Windows.Forms.TabPage();
+            this.label16 = new System.Windows.Forms.Label();
+            this.rtInfCosto = new System.Windows.Forms.RichTextBox();
             this.label10 = new System.Windows.Forms.Label();
             this.rtLogsInf = new System.Windows.Forms.RichTextBox();
             this.label4 = new System.Windows.Forms.Label();
             this.rtInfijaOpt = new System.Windows.Forms.RichTextBox();
-            this.label11 = new System.Windows.Forms.Label();
-            this.rtPCosto = new System.Windows.Forms.RichTextBox();
-            this.label12 = new System.Windows.Forms.Label();
-            this.rtTCosto = new System.Windows.Forms.RichTextBox();
-            this.label13 = new System.Windows.Forms.Label();
-            this.rtCCosto = new System.Windows.Forms.RichTextBox();
-            this.label14 = new System.Windows.Forms.Label();
-            this.rtPreCosto = new System.Windows.Forms.RichTextBox();
-            this.label15 = new System.Windows.Forms.Label();
-            this.rtPosCosto = new System.Windows.Forms.RichTextBox();
-            this.label16 = new System.Windows.Forms.Label();
-            this.rtInfCosto = new System.Windows.Forms.RichTextBox();
             this.btnResumenCostos = new System.Windows.Forms.Button();
             this.tabIntermedio.SuspendLayout();
             this.tabCodigoP.SuspendLayout();
@@ -106,10 +106,31 @@
             this.tabCodigoP.Location = new System.Drawing.Point(4, 22);
             this.tabCodigoP.Name = "tabCodigoP";
             this.tabCodigoP.Padding = new System.Windows.Forms.Padding(3);
-            this.tabCodigoP.Size = new System.Drawing.Size(516, 387);
+            this.tabCodigoP.Size = new System.Drawing.Size(516, 384);
             this.tabCodigoP.TabIndex = 0;
             this.tabCodigoP.Text = "Código P";
             this.tabCodigoP.UseVisualStyleBackColor = true;
+            // 
+            // label11
+            // 
+            this.label11.AutoSize = true;
+            this.label11.Location = new System.Drawing.Point(254, 181);
+            this.label11.Name = "label11";
+            this.label11.Size = new System.Drawing.Size(98, 13);
+            this.label11.TabIndex = 6;
+            this.label11.Text = "Costo de ejecución";
+            // 
+            // rtPCosto
+            // 
+            this.rtPCosto.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(210)))), ((int)(((byte)(225)))), ((int)(((byte)(235)))));
+            this.rtPCosto.BorderStyle = System.Windows.Forms.BorderStyle.None;
+            this.rtPCosto.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(50)))), ((int)(((byte)(70)))));
+            this.rtPCosto.Location = new System.Drawing.Point(254, 197);
+            this.rtPCosto.Name = "rtPCosto";
+            this.rtPCosto.ReadOnly = true;
+            this.rtPCosto.Size = new System.Drawing.Size(242, 184);
+            this.rtPCosto.TabIndex = 5;
+            this.rtPCosto.Text = "";
             // 
             // label5
             // 
@@ -164,10 +185,27 @@
             this.tabTriplos.Location = new System.Drawing.Point(4, 22);
             this.tabTriplos.Name = "tabTriplos";
             this.tabTriplos.Padding = new System.Windows.Forms.Padding(3);
-            this.tabTriplos.Size = new System.Drawing.Size(516, 387);
+            this.tabTriplos.Size = new System.Drawing.Size(516, 384);
             this.tabTriplos.TabIndex = 1;
             this.tabTriplos.Text = "Triplos";
             this.tabTriplos.UseVisualStyleBackColor = true;
+            // 
+            // label12
+            // 
+            this.label12.AutoSize = true;
+            this.label12.Location = new System.Drawing.Point(245, 184);
+            this.label12.Name = "label12";
+            this.label12.Size = new System.Drawing.Size(98, 13);
+            this.label12.TabIndex = 7;
+            this.label12.Text = "Costo de ejecución";
+            // 
+            // rtTCosto
+            // 
+            this.rtTCosto.Location = new System.Drawing.Point(248, 200);
+            this.rtTCosto.Name = "rtTCosto";
+            this.rtTCosto.Size = new System.Drawing.Size(233, 181);
+            this.rtTCosto.TabIndex = 6;
+            this.rtTCosto.Text = "";
             // 
             // label6
             // 
@@ -213,10 +251,27 @@
             this.tabCuadruplos.Controls.Add(this.rtTresDireccionesCuadruplosOpt);
             this.tabCuadruplos.Location = new System.Drawing.Point(4, 22);
             this.tabCuadruplos.Name = "tabCuadruplos";
-            this.tabCuadruplos.Size = new System.Drawing.Size(516, 387);
+            this.tabCuadruplos.Size = new System.Drawing.Size(516, 384);
             this.tabCuadruplos.TabIndex = 2;
             this.tabCuadruplos.Text = "Cuádruplos";
             this.tabCuadruplos.UseVisualStyleBackColor = true;
+            // 
+            // label13
+            // 
+            this.label13.AutoSize = true;
+            this.label13.Location = new System.Drawing.Point(249, 187);
+            this.label13.Name = "label13";
+            this.label13.Size = new System.Drawing.Size(98, 13);
+            this.label13.TabIndex = 9;
+            this.label13.Text = "Costo de ejecución";
+            // 
+            // rtCCosto
+            // 
+            this.rtCCosto.Location = new System.Drawing.Point(252, 203);
+            this.rtCCosto.Name = "rtCCosto";
+            this.rtCCosto.Size = new System.Drawing.Size(233, 181);
+            this.rtCCosto.TabIndex = 8;
+            this.rtCCosto.Text = "";
             // 
             // label7
             // 
@@ -262,10 +317,27 @@
             this.tabPrefija.Controls.Add(this.rtPrefijaOpt);
             this.tabPrefija.Location = new System.Drawing.Point(4, 22);
             this.tabPrefija.Name = "tabPrefija";
-            this.tabPrefija.Size = new System.Drawing.Size(516, 427);
+            this.tabPrefija.Size = new System.Drawing.Size(516, 384);
             this.tabPrefija.TabIndex = 4;
             this.tabPrefija.Text = "Notación Prefija";
             this.tabPrefija.UseVisualStyleBackColor = true;
+            // 
+            // label14
+            // 
+            this.label14.AutoSize = true;
+            this.label14.Location = new System.Drawing.Point(250, 187);
+            this.label14.Name = "label14";
+            this.label14.Size = new System.Drawing.Size(98, 13);
+            this.label14.TabIndex = 9;
+            this.label14.Text = "Costo de ejecución";
+            // 
+            // rtPreCosto
+            // 
+            this.rtPreCosto.Location = new System.Drawing.Point(253, 203);
+            this.rtPreCosto.Name = "rtPreCosto";
+            this.rtPreCosto.Size = new System.Drawing.Size(233, 181);
+            this.rtPreCosto.TabIndex = 8;
+            this.rtPreCosto.Text = "";
             // 
             // label8
             // 
@@ -311,10 +383,27 @@
             this.tabPostfija.Controls.Add(this.rtPostfijaOpt);
             this.tabPostfija.Location = new System.Drawing.Point(4, 22);
             this.tabPostfija.Name = "tabPostfija";
-            this.tabPostfija.Size = new System.Drawing.Size(516, 387);
+            this.tabPostfija.Size = new System.Drawing.Size(516, 384);
             this.tabPostfija.TabIndex = 3;
             this.tabPostfija.Text = "Notación Postfija";
             this.tabPostfija.UseVisualStyleBackColor = true;
+            // 
+            // label15
+            // 
+            this.label15.AutoSize = true;
+            this.label15.Location = new System.Drawing.Point(248, 183);
+            this.label15.Name = "label15";
+            this.label15.Size = new System.Drawing.Size(98, 13);
+            this.label15.TabIndex = 11;
+            this.label15.Text = "Costo de ejecución";
+            // 
+            // rtPosCosto
+            // 
+            this.rtPosCosto.Location = new System.Drawing.Point(251, 199);
+            this.rtPosCosto.Name = "rtPosCosto";
+            this.rtPosCosto.Size = new System.Drawing.Size(233, 181);
+            this.rtPosCosto.TabIndex = 10;
+            this.rtPosCosto.Text = "";
             // 
             // label9
             // 
@@ -361,10 +450,27 @@
             this.tabInfija.Location = new System.Drawing.Point(4, 22);
             this.tabInfija.Name = "tabInfija";
             this.tabInfija.Padding = new System.Windows.Forms.Padding(3);
-            this.tabInfija.Size = new System.Drawing.Size(516, 387);
+            this.tabInfija.Size = new System.Drawing.Size(516, 384);
             this.tabInfija.TabIndex = 5;
             this.tabInfija.Text = "Notación Infiija";
             this.tabInfija.UseVisualStyleBackColor = true;
+            // 
+            // label16
+            // 
+            this.label16.AutoSize = true;
+            this.label16.Location = new System.Drawing.Point(254, 181);
+            this.label16.Name = "label16";
+            this.label16.Size = new System.Drawing.Size(98, 13);
+            this.label16.TabIndex = 13;
+            this.label16.Text = "Costo de ejecución";
+            // 
+            // rtInfCosto
+            // 
+            this.rtInfCosto.Location = new System.Drawing.Point(257, 197);
+            this.rtInfCosto.Name = "rtInfCosto";
+            this.rtInfCosto.Size = new System.Drawing.Size(233, 181);
+            this.rtInfCosto.TabIndex = 12;
+            this.rtInfCosto.Text = "";
             // 
             // label10
             // 
@@ -399,112 +505,6 @@
             this.rtInfijaOpt.Size = new System.Drawing.Size(246, 353);
             this.rtInfijaOpt.TabIndex = 8;
             this.rtInfijaOpt.Text = "";
-            // 
-            // label11
-            // 
-            this.label11.AutoSize = true;
-            this.label11.Location = new System.Drawing.Point(254, 181);
-            this.label11.Name = "label11";
-            this.label11.Size = new System.Drawing.Size(98, 13);
-            this.label11.TabIndex = 6;
-            this.label11.Text = "Costo de ejecución";
-            // 
-            // rtPCosto
-            // 
-            this.rtPCosto.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(210)))), ((int)(((byte)(225)))), ((int)(((byte)(235)))));
-            this.rtPCosto.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            this.rtPCosto.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(50)))), ((int)(((byte)(70)))));
-            this.rtPCosto.Location = new System.Drawing.Point(254, 197);
-            this.rtPCosto.Name = "rtPCosto";
-            this.rtPCosto.ReadOnly = true;
-            this.rtPCosto.Size = new System.Drawing.Size(242, 184);
-            this.rtPCosto.TabIndex = 5;
-            this.rtPCosto.Text = "";
-            // 
-            // label12
-            // 
-            this.label12.AutoSize = true;
-            this.label12.Location = new System.Drawing.Point(245, 184);
-            this.label12.Name = "label12";
-            this.label12.Size = new System.Drawing.Size(98, 13);
-            this.label12.TabIndex = 7;
-            this.label12.Text = "Costo de ejecución";
-            // 
-            // rtTCosto
-            // 
-            this.rtTCosto.Location = new System.Drawing.Point(248, 200);
-            this.rtTCosto.Name = "rtTCosto";
-            this.rtTCosto.Size = new System.Drawing.Size(233, 181);
-            this.rtTCosto.TabIndex = 6;
-            this.rtTCosto.Text = "";
-            // 
-            // label13
-            // 
-            this.label13.AutoSize = true;
-            this.label13.Location = new System.Drawing.Point(249, 187);
-            this.label13.Name = "label13";
-            this.label13.Size = new System.Drawing.Size(98, 13);
-            this.label13.TabIndex = 9;
-            this.label13.Text = "Costo de ejecución";
-            // 
-            // rtCCosto
-            // 
-            this.rtCCosto.Location = new System.Drawing.Point(252, 203);
-            this.rtCCosto.Name = "rtCCosto";
-            this.rtCCosto.Size = new System.Drawing.Size(233, 181);
-            this.rtCCosto.TabIndex = 8;
-            this.rtCCosto.Text = "";
-            // 
-            // label14
-            // 
-            this.label14.AutoSize = true;
-            this.label14.Location = new System.Drawing.Point(250, 187);
-            this.label14.Name = "label14";
-            this.label14.Size = new System.Drawing.Size(98, 13);
-            this.label14.TabIndex = 9;
-            this.label14.Text = "Costo de ejecución";
-            // 
-            // rtPreCosto
-            // 
-            this.rtPreCosto.Location = new System.Drawing.Point(253, 203);
-            this.rtPreCosto.Name = "rtPreCosto";
-            this.rtPreCosto.Size = new System.Drawing.Size(233, 181);
-            this.rtPreCosto.TabIndex = 8;
-            this.rtPreCosto.Text = "";
-            // 
-            // label15
-            // 
-            this.label15.AutoSize = true;
-            this.label15.Location = new System.Drawing.Point(248, 183);
-            this.label15.Name = "label15";
-            this.label15.Size = new System.Drawing.Size(98, 13);
-            this.label15.TabIndex = 11;
-            this.label15.Text = "Costo de ejecución";
-            // 
-            // rtPosCosto
-            // 
-            this.rtPosCosto.Location = new System.Drawing.Point(251, 199);
-            this.rtPosCosto.Name = "rtPosCosto";
-            this.rtPosCosto.Size = new System.Drawing.Size(233, 181);
-            this.rtPosCosto.TabIndex = 10;
-            this.rtPosCosto.Text = "";
-            // 
-            // label16
-            // 
-            this.label16.AutoSize = true;
-            this.label16.Location = new System.Drawing.Point(254, 181);
-            this.label16.Name = "label16";
-            this.label16.Size = new System.Drawing.Size(98, 13);
-            this.label16.TabIndex = 13;
-            this.label16.Text = "Costo de ejecución";
-            // 
-            // rtInfCosto
-            // 
-            this.rtInfCosto.Location = new System.Drawing.Point(257, 197);
-            this.rtInfCosto.Name = "rtInfCosto";
-            this.rtInfCosto.Size = new System.Drawing.Size(233, 181);
-            this.rtInfCosto.TabIndex = 12;
-            this.rtInfCosto.Text = "";
             // 
             // btnResumenCostos
             // 
